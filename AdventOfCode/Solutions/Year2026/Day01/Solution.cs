@@ -19,7 +19,7 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartOne()
         {
-            return string.Empty;
+            return Input.ToIntArray("\n").GroupBy(x => x).OrderByDescending(x => x.Count()).Select(x => x.Key).Take(3).Aggregate((Int64)1, (a, b) => a * b).ToString();
         }
 
         protected override string? SolvePartTwo()
