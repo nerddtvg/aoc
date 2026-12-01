@@ -19,12 +19,14 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartOne()
         {
+            // Time: 00:00:00.0008053
             return Input.ToIntArray("\n").GroupBy(x => x).OrderByDescending(x => x.Count()).Select(x => x.Key).Take(3).Aggregate((Int64)1, (a, b) => a * b).ToString();
         }
 
         protected override string? SolvePartTwo()
         {
-            return string.Empty;
+            // Time: 00:00:00.0015617
+            return Input.ToIntArray("\n").GroupBy(x => x).OrderBy(x => x.Count()).Select(x => x.Key).Take(3).Aggregate((Int64)1, (a, b) => a * b).ToString();
         }
     }
 }
