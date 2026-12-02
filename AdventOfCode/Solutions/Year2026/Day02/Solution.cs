@@ -41,12 +41,12 @@ namespace AdventOfCode.Solutions.Year2026
             {
                 // Rearrange the program so that the ordering is in descending order of the indexes,
                 // but ensure index 0 is always first by changing its value to the highest
-                var values = waypoints
-                    .Select((c, idx) => (c, idx: idx == 0 ? waypoints.Length : idx))
-                    .ToDictionary(kvp => kvp.c, kvp => kvp.idx);
-
-                // Re-establish the string
-                program = program.OrderByDescending(c => values[c]).JoinAsString();
+                program = program
+                    .OrderByDescending(c => {
+                        var idx = waypoints.IndexOf(c);
+                        return idx == 0 ? waypoints.Length : idx;
+                    })
+                    .JoinAsString();
             }
 
             foreach (var c in program)
@@ -77,7 +77,7 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartTwo()
         {
-            // Time: 00:00:00.0005669
+            // Time: 00:00:00.0005668
             return MeasureDistance(Input, 2).ToString();
         }
     }
