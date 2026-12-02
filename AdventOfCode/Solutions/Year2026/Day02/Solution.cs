@@ -77,6 +77,7 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartTwo()
         {
+            // Time: 00:00:00.0005669
             return MeasureDistance(Input, 2).ToString();
         }
     }
