@@ -19,7 +19,11 @@ namespace AdventOfCode.Solutions.Year2026
             (int a, int b)[] assertions = [
                 (MeasureDistance("roygbv"), 11),
                 (MeasureDistance("vbgyor"), 30),
-                (MeasureDistance("vvvvvv"), 35)
+                (MeasureDistance("vvvvvv"), 35),
+
+                (MeasureDistance("vrvbvg", 2), 33),
+                (MeasureDistance("groovyyoyo", 2), 55),
+                (MeasureDistance("roygbvroygbvroygbv", 2), 103)
             ];
 
             foreach(var assertion in assertions)
@@ -32,6 +36,18 @@ namespace AdventOfCode.Solutions.Year2026
         {
             int ret = 0;
             int pos = 0;
+
+            if (part == 2)
+            {
+                // Rearrange the program so that the ordering is in descending order of the indexes,
+                // but ensure index 0 is always first by changing its value to the highest
+                var values = waypoints
+                    .Select((c, idx) => (c, idx: idx == 0 ? waypoints.Length : idx))
+                    .ToDictionary(kvp => kvp.c, kvp => kvp.idx);
+
+                // Re-establish the string
+                program = program.OrderByDescending(c => values[c]).JoinAsString();
+            }
 
             foreach (var c in program)
             {
@@ -61,7 +77,7 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartTwo()
         {
-            return string.Empty;
+            return MeasureDistance(Input, 2).ToString();
         }
     }
 }
