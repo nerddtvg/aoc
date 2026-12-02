@@ -12,7 +12,7 @@ namespace AdventOfCode.Solutions.Year2026
     class Day01 : ASolution
     {
 
-        public Day01() : base(01, 2026, "")
+        public Day01() : base(01, 2026, "Dusty Shed")
         {
 
         }
