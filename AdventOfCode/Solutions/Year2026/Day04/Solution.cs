@@ -71,7 +71,8 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartTwo()
         {
-            return string.Empty;
+            // Time: 00:00:00.0165484
+            return FindPatternLength(Input.Replace("\n", "").Replace("\r", "")).ToString();
         }
     }
 }
