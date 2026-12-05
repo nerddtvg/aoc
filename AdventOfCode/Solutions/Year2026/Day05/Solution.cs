@@ -12,6 +12,7 @@ namespace AdventOfCode.Solutions.Year2026
 
     class Day05 : ASolution
     {
+        private Dictionary<string, ulong> shortcuts = [];
 
         public Day05() : base(05, 2026, "Rhythmic Factory")
         {
@@ -57,19 +58,46 @@ namespace AdventOfCode.Solutions.Year2026
         /// <summary>
         /// Takes a line of <paramref name="operations"/> separated by spaces and determines the result.
         /// </summary>
-        private static ulong GetResult(string operations) => GetResult(GetOperations(operations));
+        private ulong GetResult(string operations) => GetResult(GetOperations(operations));
 
         /// <summary>
         /// Takes a split line of operations of varying lengths and determines the result.
         /// </summary>
-        private static ulong GetResult(IEnumerable<string> operations)
+        private ulong GetResult(IEnumerable<string> operations, int part = 1)
         {
             ulong result = 0;
 
-            foreach (var operation in operations)
+            // Part 2 has hundreds of millions of results
+            // We will use known operations left to help shortcut the process
+            // This requires knowing the full enumeration
+            var tOperations = operations.ToArray();
+
+            // Keys to save at the end
+            var keys = new List<string>();
+
+            for (int i = 0; i < tOperations.Length; i++)
             {
-                result = PerformOperation(operation, result);
+                var operation = tOperations[i];
+
+                // Key: {result}-{join(operations)} => tResult
+                var key = $"{result}-{string.Join('-', tOperations[i..])}";
+
+                if (shortcuts.TryGetValue(key, out ulong tResult))
+                {
+                    return tResult;
+                }
+
+                // Otherwise save this key to keep the final result
+                keys.Add(key);
+
+                tResult = PerformOperation(operation, result);
+
+                // Part 2 restriction: No 5 digit numbers
+                if (part == 1 || tResult < 10000) result = tResult;
             }
+
+            // Save each step as a shortcut
+            keys.ForEach(key => shortcuts.Add(key, result));
 
             return result;
         }
@@ -141,25 +169,47 @@ namespace AdventOfCode.Solutions.Year2026
         /// <summary>
         /// Gets permutations of 1, 2, and 3 in length, as split by GetOperations from the given <paramref name="input"/>
         /// </summary>
-        protected static IEnumerable<IEnumerable<string>> GetPermutations(string input)
+        protected static IEnumerable<IEnumerable<string>> GetPermutations(string input, int part = 1)
         {
-            // GetAllCombos treats entries as unique by index, so we need to triplicate our array to get all possible values which could be 3 of the same value
-            string[] operations = [.. GetOperations(input), .. GetOperations(input), .. GetOperations(input)];
+            // GetAllCombos treats entries as unique by index, so we need to replicate our array to get all possible values
+            string[] rawOperations = [.. GetOperations(input)];
 
-            return operations.Select(op => new string[] { op }).Union(operations.GetAllCombos(2)).Union(operations.GetAllCombos(3));
+            if (part == 1)
+            {
+                foreach (var combo in rawOperations.Select(op => new string[] { op }).Union(((string[])[.. rawOperations, .. rawOperations]).GetAllCombos(2)).Union(((string[])[.. rawOperations, .. rawOperations, .. rawOperations]).GetAllCombos(3)))
+                    yield return combo;
+
+                yield break;
+            }
+
+            string[] replicatedOperations = new string[rawOperations.Length * rawOperations.Length];
+            for (int copy = 0; copy < rawOperations.Length; copy++)
+            {
+                // Replicate this array as many times as the array is long
+                Array.Copy(rawOperations, 0, replicatedOperations, copy * rawOperations.Length, rawOperations.Length);
+            }
+
+            // Start with the basic array
+            foreach (var op in rawOperations)
+                yield return new string[] { op };
+
+            // Now append all array lengths 2 .. Length
+            for (int length = 2; length < rawOperations.Length; length++)
+                foreach (var combo in replicatedOperations.GetAllCombos(length))
+                    yield return combo;
         }
 
         /// <summary>
         /// Takes a single line of puzzle <paramref name="input"/>, gets possible permutations from GetPermutations, and uses
         /// GetResult to calculate the result for each. The distinct, individual values are added together for a result.
         /// </summary>
-        protected static ulong GetPermutationResult(string input)
+        protected ulong GetPermutationResult(string input, int part = 1)
         {
             var outputs = new HashSet<ulong>();
 
             // Get up to 3 button presses (combos(3) + combos(2) + operations)
             // Add only the distinct numbers once (hashset)
-            foreach (var operations in GetPermutations(input))
+            foreach (var operations in GetPermutations(input, part))
             {
                 outputs.Add(GetResult(operations));
             }
@@ -169,12 +219,13 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartOne()
         {
+            // Time: 00:00:00.0045407
             return GetPermutationResult(Input).ToString();
         }
 
         protected override string? SolvePartTwo()
         {
-            return string.Empty;
+            return GetPermutationResult(Input, 2).ToString();
         }
     }
 }
