@@ -62,23 +62,12 @@ namespace AdventOfCode.Solutions.Year2026
         /// <summary>
         /// Takes a split line of operations of varying lengths and determines the result.
         /// </summary>
-        /// <param name="operations"></param>
-        /// <returns></returns>
         private static ulong GetResult(IEnumerable<string> operations)
         {
             ulong result = 0;
-            bool first = true;
 
-            var test = operations.ToArray();
-
-            foreach (var operation in test)
+            foreach (var operation in operations)
             {
-                // Short circuit: If the first operation is not pressing the only digit, it is not really valid
-                // You could add the digit at the end, but that's the same as pressing it once at the beginning
-                if (first && operation.Length != 3) return 0;
-
-                first = false;
-
                 result = PerformOperation(operation, result);
             }
 
