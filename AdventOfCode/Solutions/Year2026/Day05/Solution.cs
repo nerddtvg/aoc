@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 
 using System.Linq;
 using System.Diagnostics;
+using System.Numerics;
 
 
 namespace AdventOfCode.Solutions.Year2026
@@ -12,7 +13,12 @@ namespace AdventOfCode.Solutions.Year2026
 
     class Day05 : ASolution
     {
-        private Dictionary<string, ulong> shortcuts = [];
+        private HashSet<string> shortcuts = [];
+
+        private string[] rawOperations = [];
+        private int[] insertDigit = [];
+
+        private int bkspIdx = -1;
 
         public Day05() : base(05, 2026, "Rhythmic Factory")
         {
@@ -52,7 +58,11 @@ namespace AdventOfCode.Solutions.Year2026
             var totalInput = "[9] [*9] [/2] [1->9] [oct] [bksp]";
             var totalResult = GetPermutationResult(totalInput);
             var totalExpected = (ulong)4268;
-            Debug.Assert(totalResult == totalExpected, $"Expected: {totalExpected}, Actual: {totalResult}, Input: {totalInput}");
+            Debug.Assert(totalResult == totalExpected, $"[1] Expected: {totalExpected}, Actual: {totalResult}, Input: {totalInput}");
+
+            totalResult = GetPermutationResult(totalInput, 2);
+            totalExpected = (ulong)35332647;
+            Debug.Assert(totalResult == totalExpected, $"[2] Expected: {totalExpected}, Actual: {totalResult}, Input: {totalInput}");
         }
 
         /// <summary>
@@ -63,41 +73,44 @@ namespace AdventOfCode.Solutions.Year2026
         /// <summary>
         /// Takes a split line of operations of varying lengths and determines the result.
         /// </summary>
-        private ulong GetResult(IEnumerable<string> operations, int part = 1)
+        private ulong GetResult(string[] operations, int part = 1)
         {
             ulong result = 0;
 
             // Part 2 has hundreds of millions of results
             // We will use known operations left to help shortcut the process
-            // This requires knowing the full enumeration
-            var tOperations = operations.ToArray();
 
-            // Keys to save at the end
-            var keys = new List<string>();
-
-            for (int i = 0; i < tOperations.Length; i++)
+            for (int i = 0; i < operations.Length; i++)
             {
-                var operation = tOperations[i];
+                var operation = operations[i];
+
+                // Pressing backspace after adding a digit is a useless action
+                // And we will always have a version of this same operation string
+                // that is shorter to take its place
+                if (i > 0 && i == bkspIdx && insertDigit.Contains(i - 1))
+                {
+                    return 0;
+                }
+
+                // Shortcut: If we add a digit and then bksp, skip ahead
 
                 // Key: {result}-{join(operations)} => tResult
-                var key = $"{result}-{string.Join('-', tOperations[i..])}";
+                var key = $"{result}-{string.Join('-', operations[i..])}";
 
-                if (shortcuts.TryGetValue(key, out ulong tResult))
+                if (shortcuts.Contains(key))
                 {
-                    return tResult;
+                    // We already have this result and we only care about distinct results
+                    return 0;
                 }
 
                 // Otherwise save this key to keep the final result
-                keys.Add(key);
+                shortcuts.Add(key);
 
-                tResult = PerformOperation(operation, result);
+                var tResult = PerformOperation(operation, result);
 
                 // Part 2 restriction: No 5 digit numbers
                 if (part == 1 || tResult < 10000) result = tResult;
             }
-
-            // Save each step as a shortcut
-            keys.ForEach(key => shortcuts.Add(key, result));
 
             return result;
         }
@@ -131,30 +144,26 @@ namespace AdventOfCode.Solutions.Year2026
 
             if (operation == "[bksp]")
             {
-                // Removing the only digit leaves only 0
-                if (input < 10) return 0;
-
-                var str = input.ToString();
-                return Convert.ToUInt64(str[..(str.Length - 1)]);
+                return input / 10;
             }
 
             if (operation[1] == '*')
             {
                 // Must convert to string to prevent using char integer value
-                return input * Convert.ToUInt64($"{operation[2]}");
+                return input * ((ulong)operation[2] - 48);
             }
 
             if (operation[1] == '/')
             {
                 // Must convert to string to prevent using char integer value
-                return input / Convert.ToUInt64($"{operation[2]}");
+                return input / ((ulong)operation[2] - 48);
             }
 
             if (operation.Length == 3)
             {
                 // No arrow
                 // Just a number in brackets
-                return Convert.ToUInt64($"{input}{operation[1]}");
+                return (input * 10) + operation[1] - 48;
             }
 
             if (operation.Length == 6)
@@ -167,36 +176,55 @@ namespace AdventOfCode.Solutions.Year2026
         }
 
         /// <summary>
+        /// Faster to refer to operations by indexing
+        /// </summary>
+        /// <param name="length"></param>
+        /// <param name="depth"></param>
+        /// <returns></returns>
+        protected IEnumerable<int[]> GetIndexes(int length, int maxDepth, int depth)
+        {
+            for (int i = 0; i < length; i++)
+                // Return our instance first, then add more if there is room
+                yield return new int[] { i };
+
+            // Split into two loops so the end result is always shortest operation strings first
+            if (depth < maxDepth - 1)
+                foreach (var ret in GetIndexes(length, maxDepth, depth + 1))
+                    for (int i = 0; i < length; i++)
+                    {
+                        // // If we are adding a digit and thenk bksp, then this is not a valid operation
+                        // // We will always have one shorter that matches the same remaining button pushes
+                        // if (insertDigit.Contains(ret[^1]) && i == bkspIdx) continue;
+
+                        yield return [.. ret, i];
+                    }
+        }
+
+        /// <summary>
         /// Gets permutations of 1, 2, and 3 in length, as split by GetOperations from the given <paramref name="input"/>
         /// </summary>
-        protected static IEnumerable<IEnumerable<string>> GetPermutations(string input, int part = 1)
+        protected IEnumerable<string[]> GetPermutations(string input, int part = 1)
         {
             // GetAllCombos treats entries as unique by index, so we need to replicate our array to get all possible values
-            string[] rawOperations = [.. GetOperations(input)];
+            rawOperations = [.. GetOperations(input)];
 
-            if (part == 1)
+            // We have to always start with a digit, otherwise any other operation always equals zero
+            insertDigit = [.. rawOperations
+                .Select((op, idx) => (op, idx))
+                .Where(itm => itm.op.Length == 3)
+                .Select(itm => itm.idx)];
+
+            bkspIdx = rawOperations.IndexOf("[bksp]");
+
+            foreach (var combo in GetIndexes(rawOperations.Length, part == 1 ? 3 : rawOperations.Length * 2, 0))
             {
-                foreach (var combo in rawOperations.Select(op => new string[] { op }).Union(((string[])[.. rawOperations, .. rawOperations]).GetAllCombos(2)).Union(((string[])[.. rawOperations, .. rawOperations, .. rawOperations]).GetAllCombos(3)))
-                    yield return combo;
+                // If we start with non-digit, skip it
+                if (!insertDigit.Contains(combo[0])) continue;
 
-                yield break;
+                yield return combo
+                    .Select(idx => rawOperations[idx])
+                    .ToArray();
             }
-
-            string[] replicatedOperations = new string[rawOperations.Length * rawOperations.Length];
-            for (int copy = 0; copy < rawOperations.Length; copy++)
-            {
-                // Replicate this array as many times as the array is long
-                Array.Copy(rawOperations, 0, replicatedOperations, copy * rawOperations.Length, rawOperations.Length);
-            }
-
-            // Start with the basic array
-            foreach (var op in rawOperations)
-                yield return new string[] { op };
-
-            // Now append all array lengths 2 .. Length
-            for (int length = 2; length < rawOperations.Length; length++)
-                foreach (var combo in replicatedOperations.GetAllCombos(length))
-                    yield return combo;
         }
 
         /// <summary>
@@ -206,13 +234,13 @@ namespace AdventOfCode.Solutions.Year2026
         protected ulong GetPermutationResult(string input, int part = 1)
         {
             var outputs = new HashSet<ulong>();
+            shortcuts = [];
+
+            var memory = new Dictionary<int, bool>();
 
             // Get up to 3 button presses (combos(3) + combos(2) + operations)
             // Add only the distinct numbers once (hashset)
-            foreach (var operations in GetPermutations(input, part))
-            {
-                outputs.Add(GetResult(operations));
-            }
+            GetPermutations(input, part).ForEach(operations => { /* Console.WriteLine($"{operations.Length}: {string.Join(" ", operations)}"); */ if (outputs.Add(GetResult(operations, part))) { memory[operations.Length] = true; }; });
 
             return outputs.Sum(o => o) ?? 0;
         }
@@ -225,6 +253,7 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartTwo()
         {
+            return string.Empty;
             return GetPermutationResult(Input, 2).ToString();
         }
     }
