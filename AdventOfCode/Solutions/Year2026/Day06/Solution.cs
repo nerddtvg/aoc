@@ -7,6 +7,7 @@ using System.Linq;
 
 using QuikGraph;
 using QuikGraph.Algorithms;
+using QuikGraph.Algorithms.Ranking;
 using System.Diagnostics;
 
 
@@ -17,10 +18,9 @@ namespace AdventOfCode.Solutions.Year2026
     {
         private BidirectionalGraph<int, Edge<int>> graph = new();
         private int[] corners = [];
-        private int cornerA = int.MaxValue;
-        private int cornerB = int.MaxValue;
         private int cornerToCorner = int.MaxValue;
         private int midpoint = int.MaxValue;
+        private Dictionary<int, (int x, int y)> coordinates = [];
 
         public Day06() : base(06, 2026, "Obscured Airfield")
         {
@@ -37,6 +37,10 @@ namespace AdventOfCode.Solutions.Year2026
             FindCorners();
 
             Debug.Assert(midpoint == 6, $"Midpoint Expected: 6, Actual: {midpoint}");
+
+            var p2Test = CalculateCoords((11, 20), (10, 22), (12, 20), 7);
+
+            Debug.Assert(p2Test == "12,22", $"Coordinates Expected: 12,22, Actual: {p2Test}");
         }
 
         private void LoadGraph(string input)
@@ -63,7 +67,7 @@ namespace AdventOfCode.Solutions.Year2026
         {
             // Reset
             corners = [];
-            midpoint = cornerA = cornerB = cornerToCorner = int.MaxValue;
+            midpoint = cornerToCorner = int.MaxValue;
 
             // Identifying the corners is as easy as finding nodes with only two edges
             var possibleMidpoints = new HashSet<int>();
@@ -115,9 +119,48 @@ namespace AdventOfCode.Solutions.Year2026
             return midpoint.ToString();
         }
 
+        private string CalculateCoords((int x, int y) pt1, (int x, int y) pt2, (int x, int y) pt3, int destination)
+        {
+            // https://math.stackexchange.com/questions/884807/find-x-location-using-3-known-x-y-location-using-trilateration
+
+            // We are using Manhattan Distances and grids here, so integer math is fine
+            // Find the distance / radius between each point and the destination
+
+            var shortestPathFunc = graph.ShortestPathsAStar(e => 1, e => 1, destination);
+
+            if (!shortestPathFunc(1, out var path1)) throw new Exception("Unknown path");
+            if (!shortestPathFunc(2, out var path2)) throw new Exception("Unknown path");
+            if (!shortestPathFunc(3, out var path3)) throw new Exception("Unknown path");
+
+            var r1 = path1.Count();
+            var r2 = path2.Count();
+            var r3 = path3.Count();
+
+            Console.WriteLine($"pt1: ({pt1.x}, {pt1.y})");
+            Console.WriteLine($"pt2: ({pt2.x}, {pt2.y})");
+            Console.WriteLine($"pt3: ({pt3.x}, {pt3.y})");
+
+            Console.WriteLine($"r1: {r1}");
+            Console.WriteLine($"r2: {r2}");
+            Console.WriteLine($"r3: {r3}");
+
+            var A = (-2 * pt1.x) + (2 * pt2.x);
+            var B = (-2 * pt1.y) + (2 * pt2.y);
+            var C = (r1 * r1) - (r2 * r2) - (pt1.x * pt1.x) + (pt2.x * pt2.x) - (pt1.y * pt1.y) + (pt2.y * pt2.y);
+
+            var D = (-2 * pt2.x) + (2 * pt3.x);
+            var E = (-2 * pt2.y) + (2 * pt3.y);
+            var F = (r2 * r2) - (r3 * r3) - (pt2.x * pt2.x) + (pt3.x * pt3.x) - (pt2.y * pt2.y) + (pt3.y * pt3.y);
+
+            var x = (int)Math.Round(1.0 * ((C * E) - (F * B)) / ((E * A) - (B * D)));
+            var y = (int)Math.Round(1.0 * ((C * D) - (A * F)) / ((B * D) - (A * E)));
+
+            return $"{x},{y}";
+        }
+
         protected override string? SolvePartTwo()
         {
-            return string.Empty;
+            return CalculateCoords((47, 30), (29, 59), (56, 35), 2026);
         }
     }
 }
