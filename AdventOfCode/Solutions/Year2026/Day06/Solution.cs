@@ -38,7 +38,7 @@ namespace AdventOfCode.Solutions.Year2026
 
             Debug.Assert(midpoint == 6, $"Midpoint Expected: 6, Actual: {midpoint}");
 
-            var p2Test = CalculateCoords((11, 20), (10, 22), (12, 20), 7);
+            var p2Test = CalculateCoords([(11, 20), (10, 22), (12, 20)], 7);
 
             Debug.Assert(p2Test == "12,22", $"Coordinates Expected: 12,22, Actual: {p2Test}");
         }
@@ -119,7 +119,7 @@ namespace AdventOfCode.Solutions.Year2026
             return midpoint.ToString();
         }
 
-        private string CalculateCoords((int x, int y) pt1, (int x, int y) pt2, (int x, int y) pt3, int destination)
+        private string CalculateCoords((int x, int y)[] points, int destination)
         {
             // https://math.stackexchange.com/questions/884807/find-x-location-using-3-known-x-y-location-using-trilateration
 
@@ -128,39 +128,59 @@ namespace AdventOfCode.Solutions.Year2026
 
             var shortestPathFunc = graph.ShortestPathsAStar(e => 1, e => 1, destination);
 
-            if (!shortestPathFunc(1, out var path1)) throw new Exception("Unknown path");
-            if (!shortestPathFunc(2, out var path2)) throw new Exception("Unknown path");
-            if (!shortestPathFunc(3, out var path3)) throw new Exception("Unknown path");
+            // Prep an array of unknown length
+            var distances = Enumerable.Range(0, points.Length).ToArray();
 
-            var r1 = path1.Count();
-            var r2 = path2.Count();
-            var r3 = path3.Count();
+            // Find our bounding box
+            var minX = int.MinValue;
+            var maxX = int.MaxValue;
+            var minY = int.MinValue;
+            var maxY = int.MaxValue;
 
-            Console.WriteLine($"pt1: ({pt1.x}, {pt1.y})");
-            Console.WriteLine($"pt2: ({pt2.x}, {pt2.y})");
-            Console.WriteLine($"pt3: ({pt3.x}, {pt3.y})");
+            points.ForEach((pt, idx) =>
+            {
+                if (!shortestPathFunc(idx + 1, out var path)) throw new Exception("Unknown path");
 
-            Console.WriteLine($"r1: {r1}");
-            Console.WriteLine($"r2: {r2}");
-            Console.WriteLine($"r3: {r3}");
+                distances[idx] = path.Count();
 
-            var A = (-2 * pt1.x) + (2 * pt2.x);
-            var B = (-2 * pt1.y) + (2 * pt2.y);
-            var C = (r1 * r1) - (r2 * r2) - (pt1.x * pt1.x) + (pt2.x * pt2.x) - (pt1.y * pt1.y) + (pt2.y * pt2.y);
+                Console.WriteLine($"point{idx + 1}: ({pt.x}, {pt.y}), distance: [{distances[idx]}]");
 
-            var D = (-2 * pt2.x) + (2 * pt3.x);
-            var E = (-2 * pt2.y) + (2 * pt3.y);
-            var F = (r2 * r2) - (r3 * r3) - (pt2.x * pt2.x) + (pt3.x * pt3.x) - (pt2.y * pt2.y) + (pt3.y * pt3.y);
+                minX = Math.Max(minX, pt.x - distances[idx]);
+                maxX = Math.Min(maxX, pt.x + distances[idx]);
+                minY = Math.Max(minY, pt.y - distances[idx]);
+                maxY = Math.Min(maxY, pt.y + distances[idx]);
+            });
 
-            var x = (int)Math.Round(1.0 * ((C * E) - (F * B)) / ((E * A) - (B * D)));
-            var y = (int)Math.Round(1.0 * ((C * D) - (A * F)) / ((B * D) - (A * E)));
+            // One of the four corners provided should be the answer
+            Console.WriteLine($"Bounding Box: [{minX}, {minY}], [{maxX}, {minY}], [{minX}, {maxY}], [{maxX}, {maxY}]");
 
-            return $"{x},{y}";
+            (int x, int y)[] newPoints = [(minX, minY), (minX, maxY), (maxX, maxY), (maxX, minY)];
+
+            // The point should exist along these lines
+            // Find all of the points and return the first and only match
+            foreach (var possiblePoint in newPoints
+                .SelectMany((pt, idx) => idx == 0 ? pt.GetPointsBetweenInclusive(newPoints[^1], true) : pt.GetPointsBetweenInclusive(newPoints[idx - 1], true)))
+            {
+                if (Enumerable
+                    .Range(0, points.Length)
+                    .All(idx =>
+                    {
+                        var d = points[idx].ManhattanDistance(possiblePoint);
+
+                        Console.WriteLine($"[{possiblePoint.Item1}, {possiblePoint.Item2}] -> [{points[idx].x}, {points[idx].y}]: {d}, should be: {distances[idx]}");
+
+                        return d == distances[idx];
+                    })
+                )
+                    Console.WriteLine($"FOUND: {possiblePoint.Item1},{possiblePoint.Item2}");
+            }
+
+            return $"Indeterminate";
         }
 
         protected override string? SolvePartTwo()
         {
-            return CalculateCoords((47, 30), (29, 59), (56, 35), 2026);
+            return CalculateCoords([(47, 30), (29, 59), (56, 35)], 2026);
         }
     }
 }
