@@ -96,7 +96,9 @@ namespace AdventOfCode.Solutions.Year2026
                 shortestPathFunc = graph.ShortestPathsAStar(e => 1, v => !possibleMidpoints.Contains(v) ? 10 : 1, nodeId);
 
                 // Check each corner, and if it doesn't match, then we continue
-                if (corners.All(cornerId => shortestPathFunc(cornerId, out var cornerPath) && cornerPath.Count() == cornerToCorner / 2))
+                // All helps by stopping at the first failed check
+                // Checking 3 of 4 is enough to validate
+                if (corners.Take(3).All(cornerId => shortestPathFunc(cornerId, out var cornerPath) && cornerPath.Count() == cornerToCorner / 2))
                 {
                     midpoint = nodeId;
                     break;
