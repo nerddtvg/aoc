@@ -119,6 +119,10 @@ namespace AdventOfCode.Solutions.Year2026
             return midpoint.ToString();
         }
 
+        private static (int u, int v) ToUV((int x, int y) pt) => (pt.x + pt.y, pt.x - pt.y);
+
+        private static (int y, int x) FromUV((int u, int v) pt) => ((pt.u + pt.v) / 2, (pt.u - pt.v) / 2);
+
         private string CalculateCoords((int x, int y)[] points, int destination)
         {
             // https://math.stackexchange.com/questions/884807/find-x-location-using-3-known-x-y-location-using-trilateration
@@ -132,6 +136,7 @@ namespace AdventOfCode.Solutions.Year2026
             var distances = Enumerable.Range(0, points.Length).ToArray();
 
             // Find our bounding box
+            // In (u, v) space (this translation ensures it is only a single corner of the diamond that applies)
             var minX = int.MinValue;
             var maxX = int.MaxValue;
             var minY = int.MinValue;
@@ -145,21 +150,22 @@ namespace AdventOfCode.Solutions.Year2026
 
                 Console.WriteLine($"point{idx + 1}: ({pt.x}, {pt.y}), distance: [{distances[idx]}]");
 
-                minX = Math.Max(minX, pt.x - distances[idx]);
-                maxX = Math.Min(maxX, pt.x + distances[idx]);
-                minY = Math.Max(minY, pt.y - distances[idx]);
-                maxY = Math.Min(maxY, pt.y + distances[idx]);
+                (var u, var v) = ToUV(pt);
+
+                minX = Math.Max(minX, u - distances[idx]);
+                maxX = Math.Min(maxX, u + distances[idx]);
+                minY = Math.Max(minY, v - distances[idx]);
+                maxY = Math.Min(maxY, v + distances[idx]);
             });
 
-            // One of the four corners provided should be the answer
-            Console.WriteLine($"Bounding Box: [{minX}, {minY}], [{maxX}, {minY}], [{minX}, {maxY}], [{maxX}, {maxY}]");
+            (int x, int y)[] newPoints = [FromUV((minX, minY)), FromUV((minX, maxY)), FromUV((maxX, maxY)), FromUV((maxX, minY))];
 
-            (int x, int y)[] newPoints = [(minX, minY), (minX, maxY), (maxX, maxY), (maxX, minY)];
+            // One of the four corners provided should be the answer
+            Console.WriteLine($"Bounding Box: {string.Join(", ", newPoints.Select(pt => $"({pt.x}, {pt.y})"))}");
 
             // The point should exist along these lines
             // Find all of the points and return the first and only match
-            foreach (var possiblePoint in newPoints
-                .SelectMany((pt, idx) => idx == 0 ? pt.GetPointsBetweenInclusive(newPoints[^1], true) : pt.GetPointsBetweenInclusive(newPoints[idx - 1], true)))
+            foreach (var possiblePoint in newPoints)
             {
                 if (Enumerable
                     .Range(0, points.Length)
@@ -167,12 +173,12 @@ namespace AdventOfCode.Solutions.Year2026
                     {
                         var d = points[idx].ManhattanDistance(possiblePoint);
 
-                        Console.WriteLine($"[{possiblePoint.Item1}, {possiblePoint.Item2}] -> [{points[idx].x}, {points[idx].y}]: {d}, should be: {distances[idx]}");
+                        Console.WriteLine($"[{possiblePoint.x}, {possiblePoint.y}] -> [{points[idx].x}, {points[idx].y}]: {d}, should be: {distances[idx]}");
 
                         return d == distances[idx];
                     })
                 )
-                    Console.WriteLine($"FOUND: {possiblePoint.Item1},{possiblePoint.Item2}");
+                    return $"{possiblePoint.x},{possiblePoint.y}";
             }
 
             return $"Indeterminate";
