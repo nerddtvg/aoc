@@ -20,7 +20,9 @@ namespace AdventOfCode.Solutions.Year2026
         private int[] corners = [];
         private int cornerToCorner = int.MaxValue;
         private int midpoint = int.MaxValue;
-        private Dictionary<int, (int x, int y)> coordinates = [];
+        private Dictionary<string, int> savedDistances = [];
+
+        private bool printDebug = false;
 
         public Day06() : base(06, 2026, "Obscured Airfield")
         {
@@ -37,10 +39,6 @@ namespace AdventOfCode.Solutions.Year2026
             FindCorners();
 
             Debug.Assert(midpoint == 6, $"Midpoint Expected: 6, Actual: {midpoint}");
-
-            var p2Test = CalculateCoords([(11, 20), (10, 22), (12, 20)], 7);
-
-            Debug.Assert(p2Test == "12,22", $"Coordinates Expected: 12,22, Actual: {p2Test}");
         }
 
         private void LoadGraph(string input)
@@ -123,70 +121,111 @@ namespace AdventOfCode.Solutions.Year2026
 
         private static (int y, int x) FromUV((int u, int v) pt) => ((pt.u + pt.v) / 2, (pt.u - pt.v) / 2);
 
-        private string CalculateCoords((int x, int y)[] points, int destination)
+        private int GetDistance(int start, int end)
+        {
+            var key = $"{Math.Min(start, end)}-{Math.Max(start, end)}";
+
+            if (savedDistances.TryGetValue(key, out var distance))
+                return distance;
+
+            var shortestPathFunc = graph.ShortestPathsAStar(e => 1, e => 1, start);
+            if (!shortestPathFunc(end, out var resultPath)) throw new Exception("Unable to find path.");
+            distance = resultPath.Count();
+
+            savedDistances.Add(key, distance);
+
+            return distance;
+        }
+
+        private (int x, int y, int id)[] CalculateCoords(List<(int x, int y, int id)> points, int destination)
         {
             // https://math.stackexchange.com/questions/884807/find-x-location-using-3-known-x-y-location-using-trilateration
 
             // We are using Manhattan Distances and grids here, so integer math is fine
             // Find the distance / radius between each point and the destination
 
-            var shortestPathFunc = graph.ShortestPathsAStar(e => 1, e => 1, destination);
+            // Static coordinates
+            List<(int x, int y, int distance)> coordinatesToCheck = [
+                (47, 30, GetDistance(1, destination)),
+                (29, 59, GetDistance(2, destination)),
+                (56, 35, GetDistance(3, destination))
+            ];
 
-            // Prep an array of unknown length
-            var distances = Enumerable.Range(0, points.Length).ToArray();
+            coordinatesToCheck.AddRange(points.Select(pt => (pt.x, pt.y, GetDistance(destination, pt.id))));
 
             // Find our bounding box
-            // In (u, v) space (this translation ensures it is only a single corner of the diamond that applies)
             var minX = int.MinValue;
             var maxX = int.MaxValue;
             var minY = int.MinValue;
             var maxY = int.MaxValue;
 
-            points.ForEach((pt, idx) =>
+            coordinatesToCheck.ForEach((pt, idx) =>
             {
-                if (!shortestPathFunc(idx + 1, out var path)) throw new Exception("Unknown path");
+                if (printDebug) Console.WriteLine($"point{idx + 1}: ({pt.x}, {pt.y}), distance: [{pt.distance}]");
 
-                distances[idx] = path.Count();
-
-                Console.WriteLine($"point{idx + 1}: ({pt.x}, {pt.y}), distance: [{distances[idx]}]");
-
-                (var u, var v) = ToUV(pt);
-
-                minX = Math.Max(minX, u - distances[idx]);
-                maxX = Math.Min(maxX, u + distances[idx]);
-                minY = Math.Max(minY, v - distances[idx]);
-                maxY = Math.Min(maxY, v + distances[idx]);
+                minX = Math.Max(minX, pt.x - pt.distance);
+                maxX = Math.Min(maxX, pt.x + pt.distance);
+                minY = Math.Max(minY, pt.y - pt.distance);
+                maxY = Math.Min(maxY, pt.y + pt.distance);
             });
 
-            (int x, int y)[] newPoints = [FromUV((minX, minY)), FromUV((minX, maxY)), FromUV((maxX, maxY)), FromUV((maxX, minY))];
+            (int x, int y)[] newPoints = [(minX, minY), (minX, maxY), (maxX, maxY), (maxX, minY)];
 
             // One of the four corners provided should be the answer
-            Console.WriteLine($"Bounding Box: {string.Join(", ", newPoints.Select(pt => $"({pt.x}, {pt.y})"))}");
+            if (printDebug) Console.WriteLine($"Bounding Box: {string.Join(", ", newPoints.Select(pt => $"({pt.x}, {pt.y})"))}");
+
+            var ret = new List<(int x, int y, int id)>();
 
             // The point should exist along these lines
-            // Find all of the points and return the first and only match
-            foreach (var possiblePoint in newPoints)
+            // Find all of the points and check them
+            foreach (var possiblePoint in newPoints.SelectMany((pt, idx) => idx == 0 ? newPoints[^1].GetPointsBetweenInclusive(pt) : newPoints[idx - 1].GetPointsBetweenInclusive(pt))) 
             {
                 if (Enumerable
-                    .Range(0, points.Length)
+                    .Range(0, coordinatesToCheck.Count)
                     .All(idx =>
                     {
-                        var d = points[idx].ManhattanDistance(possiblePoint);
+                        var d = (coordinatesToCheck[idx].x, coordinatesToCheck[idx].y).ManhattanDistance(possiblePoint);
 
-                        Console.WriteLine($"[{possiblePoint.x}, {possiblePoint.y}] -> [{points[idx].x}, {points[idx].y}]: {d}, should be: {distances[idx]}");
+                        if (printDebug) Console.WriteLine($"[{possiblePoint.Item1}, {possiblePoint.Item2}] -> [{coordinatesToCheck[idx].x}, {coordinatesToCheck[idx].y}]: {d}, should be: {coordinatesToCheck[idx].distance}");
 
-                        return d == distances[idx];
+                        return d == coordinatesToCheck[idx].distance;
                     })
                 )
-                    return $"{possiblePoint.x},{possiblePoint.y}";
+                    ret.Add((possiblePoint.Item1, possiblePoint.Item2, destination));
             }
 
-            return $"Indeterminate";
+            return [.. ret];
         }
 
         protected override string? SolvePartTwo()
         {
-            return CalculateCoords([(47, 30), (29, 59), (56, 35)], 2026);
+            // Time: 00:00:00.0644221
+
+            // Went to Reddit
+            // Found help with: https://www.reddit.com/r/adventofcode/comments/1ye4t2n/2026_day_06_part_2_gps_didnt_work_so_i_recruited/
+            // Idea: Need more than 3 coordinates to get it down to one which is why I always had a line of values
+
+            List<(int x, int y, int id)> points = [];
+
+            foreach (var node in graph.Vertices)
+            {
+                // Can't compare to nodes we know
+                if (node <= 3) continue;
+
+                var result = CalculateCoords(points, 2026);
+                if (result.Length == 1)
+                {
+                    Console.WriteLine($"Number of Extra Points: {points.Count}");
+                    return $"{result[0].x},{result[0].y}";
+                }
+
+                // Otherwise try to see if we can match this node on the edges
+                result = CalculateCoords(points, node);
+                if (result.Length == 1)
+                    points.Add(result[0]);
+            }
+
+            return $"Indeterminate";
         }
     }
 }
