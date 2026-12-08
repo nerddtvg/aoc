@@ -251,6 +251,7 @@ namespace AdventOfCode.Solutions.Year2026
             });
 
             // If we let this go, it will find every possible solution forever until 2^32 attempts
+            // Bounds found from original part 1 answer, include range valid for test data
             optimizer.Add(context.MkGt(xCoords[startp1], context.MkInt(10000)));
             optimizer.Add(context.MkGt(yCoords[startp1], context.MkInt(10000)));
             optimizer.Add(context.MkLe(xCoords[startp1], context.MkInt(20000)));
