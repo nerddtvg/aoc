@@ -5,6 +5,8 @@ using System.Text.RegularExpressions;
 
 using System.Linq;
 using System.Diagnostics;
+using Z3.Linq;
+using Microsoft.Z3;
 
 
 namespace AdventOfCode.Solutions.Year2026
@@ -32,15 +34,20 @@ namespace AdventOfCode.Solutions.Year2026
         }
 
         private Dictionary<string, List<Instruction>> instructions = [];
-        private Dictionary<string, (int x, int y)> savedPoints = [];
-        private Dictionary<string, int> lastCheck = [];
-        private HashSet<string> stack = [];
-        private readonly string start = "SHOVEL";
+        private readonly string startp1 = "SHOVEL";
+        private readonly string startp2 = "X";
+
+        private (int x, int y) p1Answer;
+        private (int x, int y) p2Answer;
+
+        public sealed class Solver
+        {
+            public required int[] X { get; set; }
+            public required int[] Y { get; set; }
+        }
 
         public Day07() : base(07, 2026, "Lava Flows")
         {
-            LoadInstructions(Input);
-
             var testInput = @"
                 A is at 10606,13707
                 B is +17,-161 from A
@@ -51,10 +58,9 @@ namespace AdventOfCode.Solutions.Year2026
                 F is at 9960,13817
                 D is between E and B";
 
-            LoadInstructions(testInput);
-            var answer = ToStringAnswer(GetPoint(start) ?? (0, 0));
+            (p1Answer, p2Answer) = LoadInstructions(testInput);
 
-            Debug.Assert(answer == "10185,13797", $"Expected: 10185,13797, Actual: {answer}");
+            Debug.Assert(ToStringAnswer(p1Answer) == "10185,13797", $"Expected: 10185,13797, Actual: {p1Answer}");
         }
 
         private static string ToStringAnswer((int x, int y) pt) => $"{pt.x},{pt.y}";
@@ -79,20 +85,9 @@ namespace AdventOfCode.Solutions.Year2026
             }
         }
 
-        private void AddInstruction(string key, Instruction instruction)
-        {
-            if (instructions.TryGetValue(key, out var list))
-                list.Add(instruction);
-            else
-                instructions.Add(key, [instruction]);
-        }
-
-        private void LoadInstructions(string input)
+        private ((int x, int y) p1, (int x, int y) p2) LoadInstructions(string input)
         {
             instructions = [];
-            savedPoints = [];
-            stack = [];
-            lastCheck = [];
 
             // Load as a list
             instructions = input
@@ -101,202 +96,67 @@ namespace AdventOfCode.Solutions.Year2026
                 .GroupBy(i => i.key)
                 .ToDictionary(i => i.Key, i => i.Select(t => t.instruction).ToList());
 
-            // Check for some special cases where:
-            // A is between B and C
-            // A is between C and Z
-            // Create new instructions:
-            // B is equal to Z
-            // Z is equal to B
-            instructions
-                .Select(item => (item.Key, item.Value.Where(i => i.type == InstructionType.Between).ToList()))
-                .Where(item => item.Item2.Count > 1)
-                .ToArray() // Modifying within the ForEach
-                .ForEach(item =>
+            // Get all possible points, some exist only inside the formulas
+            var keys = instructions.Keys
+                .Union(instructions.Values.SelectMany(i => i.SelectMany(instruction => (string[])[instruction.pointA, instruction.pointB])))
+                .Where(str => !string.IsNullOrEmpty(str))
+                .Select((key, idx) => (key, value: idx)) // Populate a static array with known indicies for later
+                .ToDictionary();
+
+            using var context = new Z3Context();
+            var theorem = context.NewTheorem(new Solver { X = new int[keys.Count], Y = new int[keys.Count] });
+
+            instructions.ForEach(instructionSet =>
+            {
+                instructionSet.Value.ForEach(instruction =>
                 {
-                    var betweenPoints = item.Item2.SelectMany(i => (string[])[i.pointA, i.pointB]).Distinct().ToArray();
+                    // All of these values must be a directly resolvable variable, no objects or structs
 
-                    foreach (var possiblePoint in betweenPoints)
+                    // The point on the left side of: X is ...
+                    var key = keys[instructionSet.Key];
+
+                    var instructionX = instruction.x;
+                    var instructionY = instruction.y;
+
+                    keys.TryGetValue(instruction.pointA, out var pointAKey);
+                    keys.TryGetValue(instruction.pointB, out var pointBKey);
+
+                    switch (instruction.type)
                     {
-                        if (item.Item2.Count(i => i.pointA == possiblePoint || i.pointB == possiblePoint) > 1)
-                        {
-                            // This point is shared, identify the other point and make an Equals entry for it
-                            var otherPoints = item.Item2
-                                .Where(i => i.pointA == possiblePoint || i.pointB == possiblePoint)
-                                .SelectMany(i => (string[])[i.pointA, i.pointB])
-                                .Where(i => i != possiblePoint)
-                                .ToArray();
+                        case InstructionType.Point:
+                            theorem = theorem.Where(t => t.X[key] == instructionX && t.Y[key] == instructionY);
+                            break;
 
-                            otherPoints.GetAllCombos(2).ForEach(combo => AddInstruction(combo[0], new(InstructionType.Equal, pointA: combo[1])));
-                        }
+                        case InstructionType.Relative:
+                            theorem = theorem.Where(t => t.X[key] == instructionX + t.X[pointAKey] && t.Y[key] == instructionY + t.Y[pointAKey]);
+                            break;
+
+                        case InstructionType.Between:
+                            theorem = theorem.Where(t => t.X[key] == (t.X[pointAKey] + t.X[pointBKey]) / 2 && t.Y[key] == (t.Y[pointAKey] + t.Y[pointBKey]) / 2);
+                            break;
                     }
                 });
+            });
 
-            // A is x1,y1 from B
-            // A is x2,y2 from C
-            // Create new instructions:
-            // B is equal to C + x2,y2 - x1,y1
-            // C is equal to B + x1,y1 - x2,y2
-            instructions.Select(item => (item.Key, item.Value.Where(i => i.type == InstructionType.Relative).ToList()))
-                .Where(item => item.Item2.Count() > 1)
-                .ToArray() // Modifying within the ForEach
-                .ForEach(item =>
-                {
-                    // For every combination of 2 points, add new instructions per the formulas above
-                    item.Item2.GetAllCombos(2)
-                        .ForEach(combo =>
-                        {
-                            var B = combo[0];
-                            var C = combo[1];
+            var solution = theorem.Solve();
 
-                            AddInstruction(B.pointA, new(InstructionType.Relative, pointA: C.pointA, x: C.x - B.x, y: C.y - B.y));
-                            AddInstruction(C.pointA, new(InstructionType.Relative, pointA: B.pointA, x: B.x - C.x, y: B.y - C.y));
-                        });
-                });
-        }
+            if (solution is null || solution.X is null || solution.Y is null)
+                throw new Exception("Unable to solve.");
 
-        private (int x, int y)? GetPoint(string key, Instruction instruction)
-        {
-            if (instruction.type == InstructionType.Point)
-            {
-                savedPoints.Add(key, (instruction.x, instruction.y));
-                Console.WriteLine($"Point: {key}");
-                return savedPoints[key];
-            }
-
-            if (instruction.type == InstructionType.Equal)
-            {
-                var a = GetPoint(instruction.pointA);
-
-                if (a.HasValue)
-                {
-                    Console.WriteLine($"Equal: {key}");
-                    savedPoints.Add(key, a.Value);
-                    return savedPoints[key];
-                }
-            }
-
-            if (instruction.type == InstructionType.Between)
-            {
-                var a = GetPoint(instruction.pointA);
-                var b = GetPoint(instruction.pointB);
-
-                if (a.HasValue && b.HasValue)
-                {
-                    Console.WriteLine($"Between: {key}");
-                    savedPoints.Add(key, ((b.Value.x - a.Value.x) / 2 + a.Value.x, (b.Value.y - a.Value.y) / 2 + a.Value.y));
-                    return savedPoints[key];
-                }
-            }
-
-            if (instruction.type == InstructionType.Relative)
-            {
-                var a = GetPoint(instruction.pointA);
-
-                if (a.HasValue)
-                {
-                    Console.WriteLine($"Relative: {key}");
-                    savedPoints.Add(key, a.Value.Add((instruction.x, instruction.y)));
-                    return savedPoints[key];
-                }
-            }
-
-            return null;
-        }
-
-        private (int x, int y)? GetPoint(string key, bool stuck = false)
-        {
-            if (savedPoints.TryGetValue(key, out var point))
-            {
-                Console.WriteLine($"Cached: {key}");
-                return point;
-            }
-
-            // Prevent overflows with recursive lookups
-            if (stack.Contains(key)) return null;
-
-            // If the known stack has not changed since the last time we tried to look up this value,
-            // skip it because there is no new information
-            if (lastCheck.TryGetValue(key, out var lastCheckValue))
-                if (lastCheckValue == savedPoints.Count)
-                    return null;
-                else
-                    lastCheck[key] = savedPoints.Count;
-            else
-                lastCheck.Add(key, savedPoints.Count);
-
-            try
-            {
-                stack.Add(key);
-
-                if (!stuck) Console.WriteLine($"Checking: {key}");
-
-                // We have a set of instructions we can use, try it
-                if (instructions.TryGetValue(key, out var keyInstructions))
-                {
-                    // Try each type
-                    foreach (var instruction in keyInstructions)
-                    {
-                        var attempt = GetPoint(key, instruction);
-
-                        if (attempt.HasValue)
-                            return attempt;
-                    }
-                }
-
-                // No result, let's look for equations that have this value in the operation
-                // and try to work backwards
-                foreach (var tInstruction in instructions.SelectMany(iList => { var k = iList.Key; return iList.Value.Where(i => i.pointA == key || i.pointB == key).Select(v => (key: k, instruction: v)); }))
-                {
-                    // Go through and see if we can solve any of these backwards
-
-                    // if (key == "RWFWJK") System.Diagnostics.Debugger.Break();
-
-                    var Z = GetPoint(tInstruction.key, true);
-                    if (!Z.HasValue) continue;
-
-                    // How about a Relative result? Work backwards
-                    if (tInstruction.instruction.type == InstructionType.Relative)
-                    {
-                        savedPoints.Add(key, (Z.Value.x - tInstruction.instruction.x, Z.Value.y - tInstruction.instruction.y));
-                        return savedPoints[key];
-                    }
-
-                    if (tInstruction.instruction.type == InstructionType.Between)
-                    {
-                        // Z is between A and B == A --> Z --> B => A + (A --> Z) * 2 = B
-                        // Z is between B and A == B --> Z --> A => B + (B --> Z) * 2 = A
-
-                        var otherKey = ((string[])[tInstruction.instruction.pointA, tInstruction.instruction.pointB]).First(i => i != key);
-                        var otherPoint = GetPoint(otherKey, true);
-
-                        if (otherPoint.HasValue)
-                        {
-                            savedPoints.Add(key, (Z.Value.x - otherPoint.Value.x + Z.Value.x, Z.Value.y - otherPoint.Value.y + Z.Value.y));
-                            return savedPoints[key];
-                        }
-                    }
-                }
-
-                return null;
-            }
-            finally
-            {
-                stack.Remove(key);
-            }
+            return ((solution.X[keys[startp1]], solution.Y[keys[startp1]]), (solution.X[keys[startp2]], solution.Y[keys[startp2]]));
         }
 
         protected override string? SolvePartOne()
         {
-            // Time: 00:00:00.0026643
-            LoadInstructions(Input);
-            return ToStringAnswer(GetPoint(start) ?? (0, 0));
+            // Original Time: 00:00:00.0026643
+            // Z3 Rewrite Time: 00:00:00.0026643
+            (p1Answer, p2Answer) = LoadInstructions(Input);
+            return ToStringAnswer(p1Answer);
         }
 
         protected override string? SolvePartTwo()
         {
-            var a = ToStringAnswer(GetPoint("X") ?? (0, 0));
-            Console.WriteLine(string.Join(", ", lastCheck.Keys.Where(k => !savedPoints.ContainsKey(k)).OrderBy(c => c)));
-            return a;
+            return ToStringAnswer(p2Answer);
         }
     }
 }
