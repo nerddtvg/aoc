@@ -20,12 +20,12 @@ namespace AdventOfCode.Solutions.Year2026
                 Seed: abcde
                 Password start: 60
                 Password length: 8";
-            var testResult = GetPasswordP1(testInput);
+            var testResult = GetPasswordP2(testInput, 1);
 
             Debug.Assert(testResult == testExpected, $"Expected: {testExpected}, Actual: {testResult}");
 
             testExpected = "edebcaac";
-            testResult = GetPasswordP2(testInput);
+            testResult = GetPasswordP2(testInput, 2);
 
             Debug.Assert(testResult == testExpected, $"Expected: {testExpected}, Actual: {testResult}");
         }
@@ -59,12 +59,12 @@ namespace AdventOfCode.Solutions.Year2026
             return password.Substring(start - 1, length);
         }
         
-        private string GetPasswordP2(string input)
+        private string GetPasswordP2(string input, int part = 1)
         {
             (var seed, var tStart, var length) = ParseInput(input);
 
             // Remove one because we are using zero-based indices
-            var start = 100000000000000 + tStart - 1;
+            var start = (part == 2 ? 100000000000000 : 0) + tStart - 1;
 
             // Explanation: https://old.reddit.com/r/adventofcode/comments/1yfoqla/2026_day_8_solutions/19ttbix98utxf/
 
@@ -116,13 +116,17 @@ namespace AdventOfCode.Solutions.Year2026
         protected override string? SolvePartOne()
         {
             // Time: 00:00:00.0003348
-            return GetPasswordP1(Input);
+            // return GetPasswordP2(Input, 1);
+
+            // Attempted with P2 code:
+            // Time: 00:00:00.0002325
+            return GetPasswordP2(Input, 1);
         }
 
         protected override string? SolvePartTwo()
         {
             // Time: 00:00:00.0002018
-            return GetPasswordP2(Input);
+            return GetPasswordP2(Input, 2);
         }
     }
 }
