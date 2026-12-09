@@ -64,6 +64,16 @@ namespace AdventOfCode.Solutions
         }
 
         /// <summary>
+        /// Takes a string, can be multi-line, and splits it into a simple char[x,y] grid. Any whitespace is trimmed.
+        /// </summary>
+        /// <param name="str">The input string</param>
+        /// <returns><see cref="char[,]"/> </returns>
+        public static char[,] ToCharGrid2D(this string str)
+        {
+            return ArrayExtensions.To2D(str.ToCharGrid());
+        }
+
+        /// <summary>
         /// Takes a string, can be multi-line, and splits it into a simple int[y][x] grid. Any whitespace is trimmed.
         /// </summary>
         /// <param name="str">The input string where each character is a single-digit integer</param>
