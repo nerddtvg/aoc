@@ -5,6 +5,8 @@ using System.Text.RegularExpressions;
 
 using System.Linq;
 using System.Diagnostics;
+using QuikGraph;
+using QuikGraph.Algorithms;
 
 
 namespace AdventOfCode.Solutions.Year2026
@@ -18,26 +20,47 @@ namespace AdventOfCode.Solutions.Year2026
         public enum Connection
         {
             LR = '-',
-            UD = '|',
-            UL = 'J',
+            DU = '|',
+            LU = 'J',
             DL = '7',
-            UR = 'L',
+            RU = 'L',
             DR = 'F',
             Block = '#',
             Damaged = '.'
         }
 
+        // Ordering in alphabetical order matters for later
         public Dictionary<Connection, ulong> Values = new() {
-            { Connection.UD, 2},
+            { Connection.DU, 2},
             { Connection.LR, 3},
             { Connection.DR, 5},
             { Connection.DL, 7},
-            { Connection.UR, 11},
-            { Connection.UL, 13},
+            { Connection.RU, 11},
+            { Connection.LU, 13},
 
-{ Connection.Block, 0},
-{ Connection.Damaged, 0}
+            { Connection.Block, 0},
+            { Connection.Damaged, 0}
         };
+
+        // These are from the perspective of the current block
+        // When looking left, these will connect
+        private Connection[] leftConnected = [Connection.LR, Connection.RU, Connection.DR];
+
+        // When looking right, these will connect
+        private Connection[] rightConnected = [Connection.LR, Connection.LU, Connection.DL];
+
+        // When looking up, these will connect
+        private Connection[] upConnected = [Connection.DU, Connection.DR, Connection.DL];
+
+        // When looking down, these will connect
+        private Connection[] downConnected = [Connection.DU, Connection.RU, Connection.LU];
+
+        private class DfsState
+        {
+            public Dictionary<Node, Connection> changed = [];
+            public Node[] visited = [];
+            public required Node node;
+        }
 
         public Day09() : base(09, 2026, "Peaceful Parlor")
         {
@@ -69,6 +92,12 @@ namespace AdventOfCode.Solutions.Year2026
 
             Debug.Assert(testActual == testExpected, $"Expected: {testExpected}, Actual: {testActual}");
 
+            // Part 2 testing
+            testExpected = "662985";
+            testActual = $"{CalculateGridP2()}";
+
+            Debug.Assert(testActual == testExpected, $"Expected: {testExpected}, Actual: {testActual}");
+
             testInput = @"
                 ..........
                 .|.F..|...
@@ -88,9 +117,16 @@ namespace AdventOfCode.Solutions.Year2026
             testActual = $"{CalculateGrid()}";
 
             Debug.Assert(testActual == testExpected, $"Expected: {testExpected}, Actual: {testActual}");
+
+            // Part 2 testing
+            testExpected = "2663193";
+            testActual = $"{CalculateGridP2()}";
+
+            Debug.Assert(testActual == testExpected, $"Expected: {testExpected}, Actual: {testActual}");
         }
 
-        private ulong CalculateGrid() => grid.SelectMany((row, y) => row.Select((c, x) => (1 + (ulong)y + (1000 * (ulong)x)) * Values[(Connection)c])).Sum(o => o) ?? 0;
+        private ulong CalculateGrid() => grid.SelectMany((row, y) => row.Select((c, x) => CalculateGridNode(x, y, (Connection)c))).Sum(o => o) ?? 0;
+        private ulong CalculateGridNode(int x, int y, Connection c) => (1 + (ulong)y + (1000 * (ulong)x)) * Values[c];
 
         private void PrintGrid()
         {
@@ -112,19 +148,6 @@ namespace AdventOfCode.Solutions.Year2026
         {
             // Loop through the grid to determine if there are connecting directions we can deduce
             var added = false;
-
-            // These are from the perspective of the current block
-            // When looking left, these will connect
-            Connection[] leftConnected = [Connection.LR, Connection.UR, Connection.DR];
-
-            // When looking right, these will connect
-            Connection[] rightConnected = [Connection.LR, Connection.UL, Connection.DL];
-
-            // When looking up, these will connect
-            Connection[] upConnected = [Connection.UD, Connection.DR, Connection.DL];
-
-            // When looking down, these will connect
-            Connection[] downConnected = [Connection.UD, Connection.UR, Connection.UL];
 
             do
             {
@@ -176,11 +199,11 @@ namespace AdventOfCode.Solutions.Year2026
                             if (forceUp)
                             {
                                 if (forceLeft)
-                                    grid[y][x] = (char)Connection.UL;
+                                    grid[y][x] = (char)Connection.LU;
                                 else if (forceRight)
-                                    grid[y][x] = (char)Connection.UR;
+                                    grid[y][x] = (char)Connection.RU;
                                 else if (forceDown)
-                                    grid[y][x] = (char)Connection.UD;
+                                    grid[y][x] = (char)Connection.DU;
                             }
                             else if (forceDown)
                             {
@@ -195,7 +218,7 @@ namespace AdventOfCode.Solutions.Year2026
                             }
 
                             added = true;
-                            
+
                             return;
                         }
 
@@ -205,11 +228,11 @@ namespace AdventOfCode.Solutions.Year2026
                             if (canUp)
                             {
                                 if (canLeft)
-                                    grid[y][x] = (char)Connection.UL;
+                                    grid[y][x] = (char)Connection.LU;
                                 else if (canRight)
-                                    grid[y][x] = (char)Connection.UR;
+                                    grid[y][x] = (char)Connection.RU;
                                 else if (canDown)
-                                    grid[y][x] = (char)Connection.UD;
+                                    grid[y][x] = (char)Connection.DU;
                             }
                             else if (canDown)
                             {
@@ -231,6 +254,146 @@ namespace AdventOfCode.Solutions.Year2026
             } while (added);
         }
 
+        private class Node((int x, int y) pos, Connection connection)
+        {
+            public (int x, int y) pos = pos;
+            public Connection connection = connection;
+
+            public override string ToString()
+            {
+                return $"({pos.x}, {pos.y})";
+            }
+        }
+
+        private ulong CalculateGridP2()
+        {
+            // The idea is to turn the exiting grid into a graph
+            // Each known node with known connection(s) is included
+            // Each unknown (damanaged) node is linked to all possible nodes
+            // Then we do a DFS or similar search to find the right path
+            // that hits every node
+            var graph = new UndirectedGraph<Node, Edge<Node>>();
+            var nodes = new Dictionary<(int x, int y), Node>();
+
+            grid.ForEach((row, y) =>
+            {
+                row.ForEach((c, x) =>
+                {
+                    if (c == (char)Connection.Block) return;
+
+                    var connection = (Connection)c;
+                    var node = new Node((x, y), connection);
+
+                    graph.AddVertex(node);
+                    nodes.Add(node.pos, node);
+
+                    // Moving left-right and top-down means it is safe to look up backwards
+
+                    if (nodes.TryGetValue((x, y - 1), out var UpNode))
+                    {
+                        // Can or should connect up
+                        if (connection == Connection.LU || connection == Connection.RU || connection == Connection.DU)
+                            graph.AddEdge(new(node, UpNode));
+
+                        if (connection == Connection.Damaged && (UpNode.connection == Connection.Damaged || upConnected.Contains(UpNode.connection)))
+                            graph.AddEdge(new(node, UpNode));
+                    }
+
+                    if (nodes.TryGetValue((x - 1, y), out var LeftNode))
+                    {
+                        // Can or should connect left
+                        if (connection == Connection.LU || connection == Connection.LR || connection == Connection.DL)
+                            graph.AddEdge(new(node, LeftNode));
+
+                        if (connection == Connection.Damaged && (LeftNode.connection == Connection.Damaged || leftConnected.Contains(LeftNode.connection)))
+                            graph.AddEdge(new(node, LeftNode));
+                    }
+                });
+            });
+
+            // We now have a grid with all possible connections
+            // We need to find the longest path
+            // Starting with the "first" node
+            var start = nodes.First(nKvp => graph.AdjacentVertices(nKvp.Value).Count() == 2).Value;
+
+            // Remove one connection to give us a direction and known endpoint
+            var endEdge = graph.AdjacentEdges(start).First();
+            var end = endEdge.Source == start ? endEdge.Target : endEdge.Source;
+            graph.RemoveEdge(endEdge);
+
+            var stack = new Stack<DfsState>();
+            var state = new DfsState() { node = start, visited = [], changed = [] };
+            stack.Push(state);
+
+            // Save the final grid
+            var changedNodes = new Dictionary<Node, Connection>();
+
+            do
+            {
+                // Get the latest state
+                // Attempt to look at all connected nodes
+                // If this is the end node, and visited count == node count, break out
+                // 1. If we have gone to that node, skip it
+                // 2. Put in the stack for the next round:
+                //    - Make a new state that updates the direction for this node
+                //    - Update visited
+
+                state = stack.Pop();
+                state.visited = [.. state.visited, state.node];
+
+                if (state.node == end)
+                {
+                    // Hit the end but not the right count
+                    if (state.visited.Length != nodes.Count)
+                        continue;
+
+                    // Found the answer
+                    break;
+                }
+
+                // Next nodes:
+                graph
+                    .AdjacentVertices(state.node)
+                    .Where(nextNode => !state.visited.Contains(nextNode))
+                    .ForEach(nextNode =>
+                    {
+                        // Simple clone
+                        var thisChanged = state.changed.ToDictionary();
+
+                        stack.Push(new()
+                        {
+                            node = nextNode,
+                            changed = thisChanged,
+                            visited = [.. state.visited]
+                        });
+                    });
+            } while (stack.Count > 0);
+
+            // No answer found
+            if (state.visited.Length != nodes.Count)
+                return 0;
+            
+            // Update the grid
+            for(int i = 1; i<state.visited.Length; i++)
+            {
+                var node = state.visited[i];
+                if (node.connection != Connection.Damaged) continue;
+
+                var prevNode = state.visited[i - 1];
+                var nextNode = state.visited[(i + 1) % state.visited.Length];
+
+                grid[node.pos.y][node.pos.x] = (char)Enum.Parse<Connection>((
+                        (char[])[
+                            (prevNode.pos.x < node.pos.x ? 'L' : (prevNode.pos.x > node.pos.x ? 'R' : (prevNode.pos.y < node.pos.y ? 'U' : 'D'))),
+                            (nextNode.pos.x < node.pos.x ? 'L' : (nextNode.pos.x > node.pos.x ? 'R' : (nextNode.pos.y < node.pos.y ? 'U' : 'D')))
+                        ]
+                    ).OrderBy(c => c).JoinAsString()
+                );
+            }
+
+            return CalculateGrid();
+        }
+
         protected override string? SolvePartOne()
         {
             // Timee: 00:00:00.0875975
@@ -241,7 +404,7 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartTwo()
         {
-            return string.Empty;
+            return $"{CalculateGridP2()}";
         }
     }
 }
