@@ -135,6 +135,8 @@ namespace AdventOfCode.Solutions.Year2026
         protected override string? SolvePartOne()
         {
             LoadGrids(Input);
+
+            // Time: 00:00:00.0073411
             return $"{SolvePartOneLambda()}";
         }
 
