@@ -156,6 +156,9 @@ namespace AdventOfCode.Solutions.Year2026
                     // Backtracking
                     if ((lastMove.x + dx, lastMove.y + dy) == (0, 0)) continue;
 
+                    var tMoves = moves + (dx == -1 ? 'L' : dx == 1 ? 'R' : dy == -1 ? 'U' : 'D');
+                    var newDistance = tMoves.Length;
+
                     // Update each robot
                     var newRobots = robots.Select(robot =>
                     {
@@ -167,14 +170,10 @@ namespace AdventOfCode.Solutions.Year2026
                         return newPos;
                     }).ToArray();
 
-
-                    var tMoves = moves + (dx == -1 ? 'L' : dx == 1 ? 'R' : dy == -1 ? 'U' : 'D');
-                    var newDistance = tMoves.Length;
-
                     // If we have seen this state before with the same or shorter distance, skip
                     var key = string.Join('-', newRobots.Select(robot => robot.ToString()));
-                    if (state.TryGetValue(key, out var tDistance))
-                        if (tDistance <= newDistance)
+                    if (state.TryGetValue(key, out var seenDistance))
+                        if (seenDistance <= newDistance)
                             continue;
                         else
                             state[key] = newDistance;
@@ -184,7 +183,7 @@ namespace AdventOfCode.Solutions.Year2026
                     // Finished
                     if (newRobots.All(robot => grids[gridIndex][robot.y][robot.x] == 'S'))
                     {
-                        Console.WriteLine(moves);
+                        Console.WriteLine(tMoves);
                         return newDistance;
                     }
 
