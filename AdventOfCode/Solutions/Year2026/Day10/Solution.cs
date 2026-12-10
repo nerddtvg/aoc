@@ -116,11 +116,11 @@ namespace AdventOfCode.Solutions.Year2026
 
             pq.Enqueue((robotsByGrid[gridIndex][robotIndex], (0, 0)), 0);
 
-            while(pq.TryDequeue(out var element, out var distance))
+            while (pq.TryDequeue(out var element, out var distance))
             {
                 var (pos, lastMove) = element;
 
-                foreach(var (dx, dy) in GetRobotMoves(grids[gridIndex], pos.x, pos.y))
+                foreach (var (dx, dy) in GetRobotMoves(grids[gridIndex], pos.x, pos.y))
                 {
                     (int x, int y) newPos = (pos.x + dx, pos.y + dy);
 
@@ -138,6 +138,8 @@ namespace AdventOfCode.Solutions.Year2026
 
             return 0;
         }
+        
+        private static string GetRobotsKey(IEnumerable<(int x, int y)> robots) => string.Join('-', robots.Select(robot => robot.ToString()));
 
         private int MinimumRobotMovesToSafetyPerGridP2(int gridIndex)
         {
@@ -145,19 +147,31 @@ namespace AdventOfCode.Solutions.Year2026
 
             pq.Enqueue((robotsByGrid[gridIndex].ToArray(), (0, 0), 0, string.Empty), 0);
 
-            var state = new Dictionary<string, int>();
+            var state = new Dictionary<string, int>() { { GetRobotsKey(robotsByGrid[gridIndex]), 0} };
+
+            var found = int.MaxValue;
 
             while (pq.TryDequeue(out var element, out var priority))
             {
                 var (robots, lastMove, distance, moves) = element;
+
+                // Found a solution earlier
+                // We run until we're out of possibilities to catch solutions with a higher priority but shorter distance
+                if (found <= distance)
+                    continue;
 
                 foreach (var (dx, dy) in GetCommonRobotMoves(grids[gridIndex], robots))
                 {
                     // Backtracking
                     if ((lastMove.x + dx, lastMove.y + dy) == (0, 0)) continue;
 
-                    var tMoves = moves + (dx == -1 ? 'L' : dx == 1 ? 'R' : dy == -1 ? 'U' : 'D');
-                    var newDistance = tMoves.Length;
+                    var newMoves = moves + (dx == -1 ? 'L' : dx == 1 ? 'R' : dy == -1 ? 'U' : 'D');
+                    var newDistance = newMoves.Length;
+
+                    // Found a solution earlier
+                    // We run until we're out of possibilities to catch solutions with a higher priority but shorter distance
+                    // if (found <= newDistance)
+                    //     continue;
 
                     // Update each robot
                     var newRobots = robots.Select(robot =>
@@ -170,8 +184,8 @@ namespace AdventOfCode.Solutions.Year2026
                         return newPos;
                     }).ToArray();
 
-                    // If we have seen this state before with the same or shorter distance, skip
-                    var key = string.Join('-', newRobots.Select(robot => robot.ToString()));
+                    // If we have seen this new state before with the same or shorter distance, skip
+                    var key = GetRobotsKey(newRobots);
                     if (state.TryGetValue(key, out var seenDistance))
                         if (seenDistance <= newDistance)
                             continue;
@@ -183,17 +197,26 @@ namespace AdventOfCode.Solutions.Year2026
                     // Finished
                     if (newRobots.All(robot => grids[gridIndex][robot.y][robot.x] == 'S'))
                     {
-                        Console.WriteLine(tMoves);
-                        return newDistance;
+                        Console.WriteLine(newMoves);
+                        found = Math.Min(newDistance, found);
+                        continue;
+                    }
+
+                    var newPriority = newDistance + newRobots.Select((robot, idx) => (int)robot.ManhattanDistance(safetyByGrid[gridIndex][idx])).Max(o => o);
+                    if (found <= newPriority)
+                    {
+                        // newPriority is the minimum distance possible to the solution because the furthest away
+                        // robot is the lowest possible limit
+                        continue;
                     }
 
                     // Add to the queue
                     // Shortest distance for priority is current distance + Max distance for any robot to a safety zone
-                    pq.Enqueue((newRobots, (dx, dy), newDistance, tMoves), newDistance + newRobots.Select((robot, idx) => (int)robot.ManhattanDistance(safetyByGrid[gridIndex][idx])).Max(o => o));
+                    pq.Enqueue((newRobots, (dx, dy), newDistance, newMoves), newPriority);
                 }
             }
 
-            return 0;
+            return found;
         }
 
         private static IEnumerable<(int dx, int dy)> GetCommonRobotMoves(char[][] grid, (int x, int y)[] robots)
@@ -205,7 +228,7 @@ namespace AdventOfCode.Solutions.Year2026
                 foreach (var robotPos in robots)
                 {
                     var newC = grid[robotPos.y + move.dy][robotPos.x + move.dx];
-                    if (newC == '.' || newC == 'S' || newC == '@')
+                    if (newC != '#')
                     {
                         yield return move;
                         break;
