@@ -53,22 +53,39 @@ namespace AdventOfCode.Solutions.Year2026
             var testActual = MinimumRobotMovesToSafetyPerGrid(0);
             var testExpected = 28;
 
-            Debug.Assert(testActual == testExpected, $"[0] Expected: {testExpected}, Actual: {testActual}");
+            Debug.Assert(testActual == testExpected, $"[1-0] Expected: {testExpected}, Actual: {testActual}");
 
             testActual = MinimumRobotMovesToSafetyPerGrid(1);
             testExpected = 36;
 
-            Debug.Assert(testActual == testExpected, $"[1] Expected: {testExpected}, Actual: {testActual}");
+            Debug.Assert(testActual == testExpected, $"[1-1] Expected: {testExpected}, Actual: {testActual}");
 
             testActual = MinimumRobotMovesToSafetyPerGrid(2);
             testExpected = 48;
 
-            Debug.Assert(testActual == testExpected, $"[2] Expected: {testExpected}, Actual: {testActual}");
+            Debug.Assert(testActual == testExpected, $"[1-2] Expected: {testExpected}, Actual: {testActual}");
 
             var testActualTotal = SolvePartOneLambda();
             var testExpectedTotal = 48384;
 
-            Debug.Assert(testActualTotal == testExpectedTotal, $"[Full] Expected: {testExpectedTotal}, Actual: {testActualTotal}");
+            Debug.Assert(testActualTotal == testExpectedTotal, $"[1-Full] Expected: {testExpectedTotal}, Actual: {testActualTotal}");
+
+            // Part 2
+
+            testActual = MinimumRobotMovesToSafetyPerGridP2(0);
+            testExpected = 21;
+
+            Debug.Assert(testActual == testExpected, $"[2-0] Expected: {testExpected}, Actual: {testActual}");
+
+            testActual = MinimumRobotMovesToSafetyPerGridP2(1);
+            testExpected = 16;
+
+            Debug.Assert(testActual == testExpected, $"[2-1] Expected: {testExpected}, Actual: {testActual}");
+
+            testActual = MinimumRobotMovesToSafetyPerGridP2(2);
+            testExpected = 34;
+
+            Debug.Assert(testActual == testExpected, $"[2-2] Expected: {testExpected}, Actual: {testActual}");
         }
 
         private void LoadGrids(string input)
@@ -119,7 +136,63 @@ namespace AdventOfCode.Solutions.Year2026
 
             return 0;
         }
-        
+
+        private int MinimumRobotMovesToSafetyPerGridP2(int gridIndex)
+        {
+            var pq = new PriorityQueue<((int x, int y)[] robots, (int x, int y) lastMove), int>();
+
+            pq.Enqueue((robotsByGrid[gridIndex].ToArray(), (0, 0)), 0);
+
+            while (pq.TryDequeue(out var element, out var distance))
+            {
+                var (robots, lastMove) = element;
+
+                foreach (var (dx, dy) in GetCommonRobotMoves(grids[gridIndex], robots))
+                {
+                    // Backtracking
+                    if ((lastMove.x + dx, lastMove.y + dy) == (0, 0)) continue;
+
+                    // Update each robot
+                    var newRobots = robots.Select(robot =>
+                    {
+                        (int x, int y) newPos = (robot.x + dx, robot.y + dy);
+
+                        if (grids[gridIndex][newPos.y][newPos.x] == '#')
+                            return robot;
+
+                        return newPos;
+                    }).ToArray();
+
+                    // Finished
+                    if (newRobots.All(robot => grids[gridIndex][robot.y][robot.x] == 'S'))
+                        return distance + 1;
+
+                    // Add to the queue
+                    pq.Enqueue((newRobots, (dx, dy)), distance + 1);
+                }
+            }
+
+            return 0;
+        }
+
+        private static IEnumerable<(int dx, int dy)> GetCommonRobotMoves(char[][] grid, (int x, int y)[] robots)
+        {
+            // Robots are currently at x, y
+            // Find all possible moves that are permitted
+            foreach (var move in ((int dx, int dy)[])[(0, -1), (1, 0), (0, 1), (-1, 0)])
+            {
+                foreach (var robotPos in robots)
+                {
+                    var newC = grid[robotPos.y + move.dy][robotPos.x + move.dx];
+                    if (newC == '.' || newC == 'S')
+                    {
+                        yield return move;
+                        continue;
+                    }
+                }
+            }
+        }
+
         private static IEnumerable<(int dx, int dy)> GetRobotMoves(char[][] grid, int x, int y)
         {
             // Robot is currently at x, y
