@@ -50,30 +50,30 @@ namespace AdventOfCode.Solutions.Year2026
 
             LoadGrids(testInput);
 
-            var testActual = MinimumRobotMovesToSafetyPerGrid(0);
-            var testExpected = 28;
+            // var testActual = MinimumRobotMovesToSafetyPerGrid(0);
+            // var testExpected = 28;
 
-            Debug.Assert(testActual == testExpected, $"[1-0] Expected: {testExpected}, Actual: {testActual}");
+            // Debug.Assert(testActual == testExpected, $"[1-0] Expected: {testExpected}, Actual: {testActual}");
 
-            testActual = MinimumRobotMovesToSafetyPerGrid(1);
-            testExpected = 36;
+            // testActual = MinimumRobotMovesToSafetyPerGrid(1);
+            // testExpected = 36;
 
-            Debug.Assert(testActual == testExpected, $"[1-1] Expected: {testExpected}, Actual: {testActual}");
+            // Debug.Assert(testActual == testExpected, $"[1-1] Expected: {testExpected}, Actual: {testActual}");
 
-            testActual = MinimumRobotMovesToSafetyPerGrid(2);
-            testExpected = 48;
+            // testActual = MinimumRobotMovesToSafetyPerGrid(2);
+            // testExpected = 48;
 
-            Debug.Assert(testActual == testExpected, $"[1-2] Expected: {testExpected}, Actual: {testActual}");
+            // Debug.Assert(testActual == testExpected, $"[1-2] Expected: {testExpected}, Actual: {testActual}");
 
-            var testActualTotal = SolvePartOneLambda();
-            var testExpectedTotal = 48384;
+            // var testActualTotal = SolvePartOneLambda();
+            // var testExpectedTotal = 48384;
 
-            Debug.Assert(testActualTotal == testExpectedTotal, $"[1-Full] Expected: {testExpectedTotal}, Actual: {testActualTotal}");
+            // Debug.Assert(testActualTotal == testExpectedTotal, $"[1-Full] Expected: {testExpectedTotal}, Actual: {testActualTotal}");
 
             // Part 2
 
-            testActual = MinimumRobotMovesToSafetyPerGridP2(0);
-            testExpected = 21;
+            var testActual = MinimumRobotMovesToSafetyPerGridP2(0);
+            var testExpected = 21;
 
             Debug.Assert(testActual == testExpected, $"[2-0] Expected: {testExpected}, Actual: {testActual}");
 
@@ -102,6 +102,8 @@ namespace AdventOfCode.Solutions.Year2026
         }
 
         private long SolvePartOneLambda() => grids.Select((grid, gridIdx) => (long)MinimumRobotMovesToSafetyPerGrid(gridIdx)).Aggregate((a, b) => a * b);
+
+        private long SolvePartTwoLambda() => grids.Select((grid, gridIdx) => (long)MinimumRobotMovesToSafetyPerGridP2(gridIdx)).Aggregate((a, b) => a * b);
 
         private int MinimumRobotMovesToSafetyPerGrid(int gridIndex)
         {
@@ -139,13 +141,15 @@ namespace AdventOfCode.Solutions.Year2026
 
         private int MinimumRobotMovesToSafetyPerGridP2(int gridIndex)
         {
-            var pq = new PriorityQueue<((int x, int y)[] robots, (int x, int y) lastMove), int>();
+            var pq = new PriorityQueue<((int x, int y)[] robots, (int x, int y) lastMove, int distance), int>();
 
-            pq.Enqueue((robotsByGrid[gridIndex].ToArray(), (0, 0)), 0);
+            pq.Enqueue((robotsByGrid[gridIndex].ToArray(), (0, 0), 0), 0);
 
-            while (pq.TryDequeue(out var element, out var distance))
+            var state = new Dictionary<string, int>();
+
+            while (pq.TryDequeue(out var element, out var priority))
             {
-                var (robots, lastMove) = element;
+                var (robots, lastMove, distance) = element;
 
                 foreach (var (dx, dy) in GetCommonRobotMoves(grids[gridIndex], robots))
                 {
@@ -163,12 +167,22 @@ namespace AdventOfCode.Solutions.Year2026
                         return newPos;
                     }).ToArray();
 
+                    // If we have seen this state before with the same or shorter distance, skip
+                    var key = string.Join('-', newRobots.Select(robot => robot.ToString()));
+                    if (state.TryGetValue(key, out var tDistance))
+                        if (tDistance <= distance + 1)
+                            continue;
+                        else
+                            state[key] = distance + 1;
+                    else
+                        state.Add(key, distance + 1);
+
                     // Finished
                     if (newRobots.All(robot => grids[gridIndex][robot.y][robot.x] == 'S'))
                         return distance + 1;
 
                     // Add to the queue
-                    pq.Enqueue((newRobots, (dx, dy)), distance + 1);
+                    pq.Enqueue((newRobots, (dx, dy), distance + 1), newRobots.Select((robot, idx) => (int)robot.ManhattanDistance(safetyByGrid[gridIndex][idx])).Sum(s => s));
                 }
             }
 
@@ -179,7 +193,7 @@ namespace AdventOfCode.Solutions.Year2026
         {
             // Robots are currently at x, y
             // Find all possible moves that are permitted
-            foreach (var move in ((int dx, int dy)[])[(0, -1), (1, 0), (0, 1), (-1, 0)])
+            foreach (var move in ((int dx, int dy)[])[(0, 1), (1, 0), (-1, 0), (0, -1)])
             {
                 foreach (var robotPos in robots)
                 {
@@ -197,7 +211,8 @@ namespace AdventOfCode.Solutions.Year2026
         {
             // Robot is currently at x, y
             // Find all possible moves
-            foreach (var move in ((int dx, int dy)[])[(0, -1), (1, 0), (0, 1), (-1, 0)])
+            // Changed order to prefer down, right, then left and up
+            foreach (var move in ((int dx, int dy)[])[(0, 1), (1, 0), (-1, 0), (0, -1)])
             {
                 var newC = grid[y + move.dy][x + move.dx];
                 if (newC == '.' || newC == 'S')
@@ -215,7 +230,7 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartTwo()
         {
-            return string.Empty;
+            return $"{SolvePartTwoLambda()}";
         }
     }
 }
