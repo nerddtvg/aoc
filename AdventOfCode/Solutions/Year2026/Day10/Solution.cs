@@ -149,9 +149,9 @@ namespace AdventOfCode.Solutions.Year2026
 
         private int MinimumRobotMovesToSafetyPerGridP2(int gridIndex)
         {
-            var pq = new PriorityQueue<((int x, int y)[] robots, (int x, int y) lastMove, int distance, string moves), int>();
+            var pq = new PriorityQueue<((int x, int y)[] robots, (int x, int y) lastMove, int distance), int>();
 
-            pq.Enqueue((robotsByGrid[gridIndex].ToArray(), (0, 0), 0, string.Empty), 0);
+            pq.Enqueue((robotsByGrid[gridIndex].ToArray(), (0, 0), 0), 0);
 
             var state = new Dictionary<string, int>() { { GetRobotsKey(robotsByGrid[gridIndex]), 0} };
 
@@ -159,18 +159,17 @@ namespace AdventOfCode.Solutions.Year2026
 
             while (pq.TryDequeue(out var element, out var priority))
             {
-                var (robots, lastMove, distance, moves) = element;
+                var (robots, lastMove, distance) = element;
 
                 // Found a solution earlier
                 // We run until we're out of possibilities to catch solutions with a higher priority but shorter distance
                 if (found <= distance)
                     continue;
 
+                var newDistance = distance + 1;
+
                 foreach (var (dx, dy) in GetCommonRobotMoves(grids[gridIndex], robots))
                 {
-                    var newMoves = moves + (dx == -1 ? 'L' : dx == 1 ? 'R' : dy == -1 ? 'U' : 'D');
-                    var newDistance = newMoves.Length;
-
                     // Update each robot
                     var newRobots = robots.Select(robot =>
                     {
@@ -182,12 +181,13 @@ namespace AdventOfCode.Solutions.Year2026
                         return newPos;
                     }).ToArray();
 
-                    // Finished
+                    // Found one
                     if (robots.All(robot => grids[gridIndex][robot.y][robot.x] == 'S'))
                     {
-                        Console.WriteLine(moves);
                         found = Math.Min(distance, found);
-                        continue;
+
+                        // Break out because even if we find another answer on this loop, it's the same length
+                        break;
                     }
 
                     // If we have seen this new state before with the same or shorter distance, skip
@@ -206,7 +206,7 @@ namespace AdventOfCode.Solutions.Year2026
 
                     // Add to the queue
                     // Shortest distance for priority is current distance + Max distance for any robot to a safety zone
-                    pq.Enqueue((newRobots, (dx, dy), newDistance, newMoves), newPriority);
+                    pq.Enqueue((newRobots, (dx, dy), newDistance), newPriority);
                 }
             }
 
