@@ -50,7 +50,7 @@ namespace AdventOfCode.Solutions.Year2026
 
             LoadGrids(testInput);
 
-            var testActual = MinimumRobotMovesToSafetyPerGrid(0);
+            long testActual = MinimumRobotMovesToSafetyPerGrid(0);
             var testExpected = 28;
 
             Debug.Assert(testActual == testExpected, $"[1-0] Expected: {testExpected}, Actual: {testActual}");
@@ -86,6 +86,11 @@ namespace AdventOfCode.Solutions.Year2026
             testExpected = 34;
 
             Debug.Assert(testActual == testExpected, $"[2-2] Expected: {testExpected}, Actual: {testActual}");
+
+            testActual = SolvePartTwoLambda();
+            testExpected = 11424;
+
+            Debug.Assert(testActual == testExpected, $"[2-Full] Expected: {testExpected}, Actual: {testActual}");
         }
 
         private void LoadGrids(string input)
@@ -93,11 +98,12 @@ namespace AdventOfCode.Solutions.Year2026
             grids = [.. input.SplitByBlankLine(shouldTrim: true).Select(grid => grid.Select(row => row.ToCharArray()).ToArray())];
 
             robotsByGrid = [.. grids.Select(grid =>
-                grid.SelectMany((row, y) => row.Select((c, x) => (c, x, y))).Where(itm => itm.c == '@').Select(itm => (itm.x, itm.y)).ToList()
+                grid.SelectMany((row, y) => row.Select((c, x) => (c, x, y))).Where(itm => itm.c == '@').OrderBy(itm => itm.x).Select(itm => (itm.x, itm.y)).ToList()
             )];
 
             safetyByGrid = [.. grids.Select(grid =>
-                grid.SelectMany((row, y) => row.Select((c, x) => (c, x, y))).Where(itm => itm.c == 'S').Select(itm => (itm.x, itm.y)).ToList()
+                // Bug: I was looking at safeties in natural order from y => but they need to eb matched up by x
+                grid.SelectMany((row, y) => row.Select((c, x) => (c, x, y))).Where(itm => itm.c == 'S').OrderBy(itm => itm.x).Select(itm => (itm.x, itm.y)).ToList()
             )];
         }
 
@@ -162,16 +168,8 @@ namespace AdventOfCode.Solutions.Year2026
 
                 foreach (var (dx, dy) in GetCommonRobotMoves(grids[gridIndex], robots))
                 {
-                    // Backtracking
-                    if ((lastMove.x + dx, lastMove.y + dy) == (0, 0)) continue;
-
                     var newMoves = moves + (dx == -1 ? 'L' : dx == 1 ? 'R' : dy == -1 ? 'U' : 'D');
                     var newDistance = newMoves.Length;
-
-                    // Found a solution earlier
-                    // We run until we're out of possibilities to catch solutions with a higher priority but shorter distance
-                    // if (found <= newDistance)
-                    //     continue;
 
                     // Update each robot
                     var newRobots = robots.Select(robot =>
@@ -184,23 +182,19 @@ namespace AdventOfCode.Solutions.Year2026
                         return newPos;
                     }).ToArray();
 
-                    // If we have seen this new state before with the same or shorter distance, skip
-                    var key = GetRobotsKey(newRobots);
-                    if (state.TryGetValue(key, out var seenDistance))
-                        if (seenDistance <= newDistance)
-                            continue;
-                        else
-                            state[key] = newDistance;
-                    else
-                        state.Add(key, newDistance);
-
                     // Finished
-                    if (newRobots.All(robot => grids[gridIndex][robot.y][robot.x] == 'S'))
+                    if (robots.All(robot => grids[gridIndex][robot.y][robot.x] == 'S'))
                     {
-                        Console.WriteLine(newMoves);
-                        found = Math.Min(newDistance, found);
+                        Console.WriteLine(moves);
+                        found = Math.Min(distance, found);
                         continue;
                     }
+
+                    // If we have seen this new state before with the same or shorter distance, skip
+                    var key = GetRobotsKey(newRobots);
+                    if (state.TryGetValue(key, out var seenDistance) && seenDistance <= newDistance)
+                        continue;
+                    state[key] = newDistance;
 
                     var newPriority = newDistance + newRobots.Select((robot, idx) => (int)robot.ManhattanDistance(safetyByGrid[gridIndex][idx])).Max(o => o);
                     if (found <= newPriority)
@@ -223,7 +217,7 @@ namespace AdventOfCode.Solutions.Year2026
         {
             // Robots are currently at x, y
             // Find all possible moves that are permitted
-            foreach (var move in ((int dx, int dy)[])[(0, 1), (1, 0), (-1, 0), (0, -1)])
+            foreach (var move in ((int dx, int dy)[])[(1, 0), (0, 1), (-1, 0), (0, -1)])
             {
                 foreach (var robotPos in robots)
                 {
@@ -260,6 +254,7 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartTwo()
         {
+            // Time: 00:00:58.3195961
             return $"{SolvePartTwoLambda()}";
         }
     }
