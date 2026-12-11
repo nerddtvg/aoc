@@ -182,8 +182,6 @@ namespace AdventOfCode.Solutions.Year2026
 
             var state = new Dictionary<string, int>() { { robotsByGrid[gridIndex].Select(GetRobotKeyValue).JoinAsString(), 0 } };
 
-            var found = int.MaxValue;
-
             // Referencing easier
             var grid = grids[gridIndex];
             var safety = safetyByGrid[gridIndex];
@@ -193,9 +191,8 @@ namespace AdventOfCode.Solutions.Year2026
             {
                 var (robots, lastMove, distance) = element;
 
-                // Found a solution earlier
-                // We run until we're out of possibilities to catch solutions with a higher priority but shorter distance
-                if (found <= distance || state.TryGetValue(GetRobotKey(robots), out var seenDistance) && seenDistance < distance)
+                // If we have seen this new state before with the same or shorter distance, skip
+                if (state.TryGetValue(GetRobotKey(robots), out var seenDistance) && seenDistance < distance)
                     continue;
 
                 // We have to increment no matter what
@@ -211,7 +208,7 @@ namespace AdventOfCode.Solutions.Year2026
 
                     var newRobots = (int[])robots.Clone();
 
-                    for(int rIdx = 0; rIdx< newRobots.Length; rIdx++)
+                    for (int rIdx = 0; rIdx < newRobots.Length; rIdx++)
                     {
                         int newPos = newRobots[rIdx] + move;
 
@@ -220,7 +217,8 @@ namespace AdventOfCode.Solutions.Year2026
                         {
                             newRobots[rIdx] = newPos;
                             anyMoved = true;
-                        } else
+                        }
+                        else
                         {
                             newPos = newRobots[rIdx];
                         }
@@ -236,33 +234,24 @@ namespace AdventOfCode.Solutions.Year2026
                     // Found one
                     if (allSafe)
                     {
-                        found = Math.Min(distance, found);
-
-                        // Break out because even if we find another answer on this loop, it's the same length
-                        Console.WriteLine($"Found: {found}");
-                        break;
+                        // Final optimizations: Realized my bug where I was using A* (BFS+weights) as DFS + weights when it should
+                        // have returned the first result as BFS gives the shortest path length first.
+                        Console.WriteLine($"Found: {distance}");
+                        return distance;
                     }
 
-                    var newPriority = distance + maxDistance;
-                    if (found <= newPriority)
-                    {
-                        // newPriority is the minimum distance possible to the solution because the furthest away
-                        // robot is the lowest possible limit
-                        continue;
-                    }
-
-                    // If we have seen this new state before with the same or shorter distance, skip
+                    // Make sure our new location has not been seen before OR has a longer distance
                     if (state.TryGetValue(robotKey, out seenDistance) && seenDistance <= distance)
                         continue;
                     state[robotKey] = distance;
 
                     // Add to the queue
-                    // Shortest distance for priority is current distance + Max distance for any robot to a safety zone
-                    pq.Enqueue((newRobots, move, distance), newPriority);
+                    // Shortest distance for priority weights is the current distance + Max distance for any robot to a safety zone
+                    pq.Enqueue((newRobots, move, distance), distance + maxDistance);
                 }
             }
 
-            return found;
+            return 0;
         }
 
         protected override string? SolvePartOne()
