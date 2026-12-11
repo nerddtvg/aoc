@@ -32,7 +32,13 @@ namespace AdventOfCode.Solutions.Year2026
             var testExpected = 3545;
             var testActual = RunAcc(testInput, testAccInput);
 
-            Debug.Assert(testActual == testExpected, $"Expected: {testExpected}, Actual: {testActual}");
+            Debug.Assert(testActual == testExpected, $"[1] Expected: {testExpected}, Actual: {testActual}");
+
+            testAccInput = 2026;
+            testExpected = 40;
+            testActual = RunAccBackwards(testInput, testAccInput);
+
+            Debug.Assert(testActual == testExpected, $"[2] Expected: {testExpected}, Actual: {testActual}");
         }
 
         private static long RunAcc(string input, long start)
@@ -44,10 +50,10 @@ namespace AdventOfCode.Solutions.Year2026
                 var split = line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 if (split.Length == 9)
                 {
-                    if (split[7] == "<" && long.Parse(split[8]) <= acc)
+                    if (split[7] == "<" && !(acc < long.Parse(split[8])))
                         continue;
 
-                    if (split[7] == ">" && acc <= long.Parse(split[8]))
+                    if (split[7] == ">" && !(acc > long.Parse(split[8])))
                         continue;
                 }
 
@@ -68,14 +74,73 @@ namespace AdventOfCode.Solutions.Year2026
             return acc;
         }
 
+        private static int RunAccBackwards(string input, long end)
+        {
+            var accValues = new HashSet<long>(){ end };
+
+            foreach (var line in input.SplitByNewline(shouldTrim: true, shouldExcludeEmpty: true).Reverse())
+            {
+                // For each accValues (our target values for this step),
+                // run the commands backwards and make a new list of values
+                // for the next step
+                var newAccValues = new HashSet<long>();
+
+                var split = line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+                foreach (var acc in accValues)
+                {
+                    if (split.Length == 9)
+                    {
+                        // For conditionals, we add a condition where it is not true
+                        if (split[7] == "<" && !(acc < long.Parse(split[8])))
+                            newAccValues.Add(acc);
+
+                        if (split[7] == ">" && !(acc > long.Parse(split[8])))
+                            newAccValues.Add(acc);
+                    }
+
+                    // Find the value between "acc" and an integer
+                    var value = long.Parse(split[2][0] == 'a' ? split[4] : split[2]);
+                    long desiredValue = 0;
+
+                    if (split[3] == "-")
+                    {
+                        if (split[2][0] == 'a')
+                            desiredValue = acc + value;
+                        else
+                            desiredValue = value - acc;
+                    }
+                    else
+                        desiredValue = acc - value;
+
+                    // If this was a conditional, we have to make sure we can meet that condition
+                    if (split.Length == 9)
+                    {
+                        if (split[7] == "<" && !(desiredValue < long.Parse(split[8])))
+                            continue;
+
+                        if (split[7] == ">" && !(desiredValue > long.Parse(split[8])))
+                            continue;
+                    }
+
+                    newAccValues.Add(desiredValue);
+                }
+
+                accValues = newAccValues;
+            }
+
+            return accValues.Count;
+        }
+
         protected override string? SolvePartOne()
         {
+            // Time: 00:00:00.0011019
             return RunAcc(Input, 2026).ToString();
         }
 
         protected override string? SolvePartTwo()
         {
-            return string.Empty;
+            return RunAccBackwards(Input, 2026).ToString();
         }
     }
 }
