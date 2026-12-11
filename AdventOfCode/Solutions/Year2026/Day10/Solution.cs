@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 
 using System.Linq;
 using System.Diagnostics;
+using System.Threading;
 
 
 namespace AdventOfCode.Solutions.Year2026
@@ -13,11 +14,17 @@ namespace AdventOfCode.Solutions.Year2026
     class Day10 : ASolution
     {
 
-        private char[][][] grids = [];
+        private string[] grids = [];
+        private int[] gridWidths = [];
 
-        private List<(int x, int y)>[] robotsByGrid = [];
+        private int[][] robotsByGrid = [];
 
-        private List<(int x, int y)>[] safetyByGrid = [];
+        private int[][] safetyByGrid = [];
+
+        /// <summary>
+        /// Each grid is a different size so we track these differently
+        /// </summary>
+        private int[][] gridMoves = [];
 
         public Day10() : base(10, 2026, "Icy Expanse")
         {
@@ -95,15 +102,28 @@ namespace AdventOfCode.Solutions.Year2026
 
         private void LoadGrids(string input)
         {
-            grids = [.. input.SplitByBlankLine(shouldTrim: true).Select(grid => grid.Select(row => row.ToCharArray()).ToArray())];
+            var widths = new List<int>();
 
-            robotsByGrid = [.. grids.Select(grid =>
-                grid.SelectMany((row, y) => row.Select((c, x) => (c, x, y))).Where(itm => itm.c == '@').OrderBy(itm => itm.x).Select(itm => (itm.x, itm.y)).ToList()
+            grids = [.. input.SplitByBlankLine(shouldTrim: true).Select((grid, idx) => { if (widths.Count == idx) { widths.Add(grid[0].Length); } return grid.JoinAsString(); })];
+            gridWidths = [.. widths];
+
+            // Moves go in order: Right, Down, Left, Up [order matters]
+            gridMoves = [.. gridWidths.Select(w => (int[])[1, w, -1, -w])];
+
+            robotsByGrid = [.. grids.Select((grid, gridIdx) =>
+                grid.Select((c, i) => (c, i))
+                .Where(itm => itm.c == '@')
+                .Select(itm => itm.i)
+                .OrderBy(i => i)
+                .ToArray()
             )];
 
-            safetyByGrid = [.. grids.Select(grid =>
-                // Bug: I was looking at safeties in natural order from y => but they need to eb matched up by x
-                grid.SelectMany((row, y) => row.Select((c, x) => (c, x, y))).Where(itm => itm.c == 'S').OrderBy(itm => itm.x).Select(itm => (itm.x, itm.y)).ToList()
+            safetyByGrid = [.. grids.Select((grid, gridIdx) =>
+                grid.Select((c, i) => (c, i))
+                .Where(itm => itm.c == 'S')
+                .Select(itm => itm.i)
+                .OrderBy(i => i)
+                .ToArray()
             )];
         }
 
@@ -118,44 +138,56 @@ namespace AdventOfCode.Solutions.Year2026
 
         private int MinimumRobotMovesToSafety(int gridIndex, int robotIndex)
         {
-            var pq = new PriorityQueue<((int x, int y) pos, (int x, int y) lastMove), int>();
+            var pq = new PriorityQueue<(int pos, int lastMove), int>();
 
-            pq.Enqueue((robotsByGrid[gridIndex][robotIndex], (0, 0)), 0);
+            pq.Enqueue((robotsByGrid[gridIndex][robotIndex], 0), 0);
 
             while (pq.TryDequeue(out var element, out var distance))
             {
                 var (pos, lastMove) = element;
 
-                foreach (var (dx, dy) in GetRobotMoves(grids[gridIndex], pos.x, pos.y))
+                foreach (var move in gridMoves[gridIndex])
                 {
-                    (int x, int y) newPos = (pos.x + dx, pos.y + dy);
+                    int newPos = pos + move;
+
+                    // Out of bounds or invalid move
+                    if (newPos < 0 || newPos >= grids[gridIndex].Length || grids[gridIndex][newPos] == '#') continue;
 
                     // Backtracking
-                    if ((lastMove.x + dx, lastMove.y + dy) == (0, 0)) continue;
+                    if (lastMove + move == 0) continue;
 
                     // Finished
-                    if (grids[gridIndex][newPos.y][newPos.x] == 'S')
+                    if (grids[gridIndex][newPos] == 'S')
                         return distance + 1;
 
                     // Add to the queue
-                    pq.Enqueue((newPos, (dx, dy)), distance + 1);
+                    pq.Enqueue((newPos, move), distance + 1);
                 }
             }
 
             return 0;
         }
-        
-        private static string GetRobotsKey(IEnumerable<(int x, int y)> robots) => string.Join('-', robots.Select(robot => robot.ToString()));
+
+        private string GetRobotKeyValue(int pos, int rIdx) => $"{pos}-";
+
+        private string GetRobotKey(IEnumerable<int> robots) => robots.Select((pos, rIdx) => GetRobotKeyValue(pos, rIdx)).JoinAsString();
+
+        private static int ManhattanDistance(int a, int b, int w) => Math.Abs((a % w) - (b % w)) + Math.Abs((a / w) - (b / w));
 
         private int MinimumRobotMovesToSafetyPerGridP2(int gridIndex)
         {
-            var pq = new PriorityQueue<((int x, int y)[] robots, (int x, int y) lastMove, int distance), int>();
+            var pq = new PriorityQueue<(int[] robots, int lastMove, int distance), int>();
 
-            pq.Enqueue((robotsByGrid[gridIndex].ToArray(), (0, 0), 0), 0);
+            pq.Enqueue((robotsByGrid[gridIndex].ToArray(), 0, 0), 0);
 
-            var state = new Dictionary<string, int>() { { GetRobotsKey(robotsByGrid[gridIndex]), 0} };
+            var state = new Dictionary<string, int>() { { robotsByGrid[gridIndex].Select(GetRobotKeyValue).JoinAsString(), 0 } };
 
             var found = int.MaxValue;
+
+            // Referencing easier
+            var grid = grids[gridIndex];
+            var safety = safetyByGrid[gridIndex];
+            var width = gridWidths[gridIndex];
 
             while (pq.TryDequeue(out var element, out var priority))
             {
@@ -163,40 +195,50 @@ namespace AdventOfCode.Solutions.Year2026
 
                 // Found a solution earlier
                 // We run until we're out of possibilities to catch solutions with a higher priority but shorter distance
-                if (found <= distance)
+                if (found <= distance || state.TryGetValue(GetRobotKey(robots), out var seenDistance) && seenDistance < distance)
                     continue;
 
-                var newDistance = distance + 1;
+                // We have to increment no matter what
+                distance++;
 
-                foreach (var (dx, dy) in GetCommonRobotMoves(grids[gridIndex], robots))
+                foreach (var move in gridMoves[gridIndex])
                 {
                     // Update each robot
-                    var newRobots = robots.Select(robot =>
-                    {
-                        (int x, int y) newPos = (robot.x + dx, robot.y + dy);
+                    var robotKey = string.Empty;
+                    var allSafe = true;
+                    var anyMoved = false;
+                    var maxDistance = 0;
 
-                        if (grids[gridIndex][newPos.y][newPos.x] == '#')
-                            return robot;
+                    int[] newRobots = [.. robots.Select((robot, rIdx) =>
+                    {
+                        int newPos = robot + move;
+
+                        // Out of bounds or invalid move
+                        if (newPos < 0 || newPos >= grid.Length || grid[newPos] == '#')
+                            newPos = robot;
+                        else anyMoved = true;
+
+                        // Moving the calculations here means iterating once
+                        robotKey += GetRobotKeyValue(newPos, rIdx);
+                        allSafe &= grid[newPos] == 'S';
+                        maxDistance = Math.Max(maxDistance, ManhattanDistance(safety[rIdx], newPos, width));
 
                         return newPos;
-                    }).ToArray();
+                    })];
+
+                    if (!anyMoved) continue;
 
                     // Found one
-                    if (robots.All(robot => grids[gridIndex][robot.y][robot.x] == 'S'))
+                    if (allSafe)
                     {
                         found = Math.Min(distance, found);
 
                         // Break out because even if we find another answer on this loop, it's the same length
+                        Console.WriteLine($"Found: {found}");
                         break;
                     }
 
-                    // If we have seen this new state before with the same or shorter distance, skip
-                    var key = GetRobotsKey(newRobots);
-                    if (state.TryGetValue(key, out var seenDistance) && seenDistance <= newDistance)
-                        continue;
-                    state[key] = newDistance;
-
-                    var newPriority = newDistance + newRobots.Select((robot, idx) => (int)robot.ManhattanDistance(safetyByGrid[gridIndex][idx])).Max(o => o);
+                    var newPriority = distance + maxDistance;
                     if (found <= newPriority)
                     {
                         // newPriority is the minimum distance possible to the solution because the furthest away
@@ -204,44 +246,18 @@ namespace AdventOfCode.Solutions.Year2026
                         continue;
                     }
 
+                    // If we have seen this new state before with the same or shorter distance, skip
+                    if (state.TryGetValue(robotKey, out seenDistance) && seenDistance <= distance)
+                        continue;
+                    state[robotKey] = distance;
+
                     // Add to the queue
                     // Shortest distance for priority is current distance + Max distance for any robot to a safety zone
-                    pq.Enqueue((newRobots, (dx, dy), newDistance), newPriority);
+                    pq.Enqueue((newRobots, move, distance), newPriority);
                 }
             }
 
             return found;
-        }
-
-        private static IEnumerable<(int dx, int dy)> GetCommonRobotMoves(char[][] grid, (int x, int y)[] robots)
-        {
-            // Robots are currently at x, y
-            // Find all possible moves that are permitted
-            foreach (var move in ((int dx, int dy)[])[(1, 0), (0, 1), (-1, 0), (0, -1)])
-            {
-                foreach (var robotPos in robots)
-                {
-                    var newC = grid[robotPos.y + move.dy][robotPos.x + move.dx];
-                    if (newC != '#')
-                    {
-                        yield return move;
-                        break;
-                    }
-                }
-            }
-        }
-
-        private static IEnumerable<(int dx, int dy)> GetRobotMoves(char[][] grid, int x, int y)
-        {
-            // Robot is currently at x, y
-            // Find all possible moves
-            // Changed order to prefer down, right, then left and up
-            foreach (var move in ((int dx, int dy)[])[(0, 1), (1, 0), (-1, 0), (0, -1)])
-            {
-                var newC = grid[y + move.dy][x + move.dx];
-                if (newC == '.' || newC == 'S')
-                    yield return move;
-            }
         }
 
         protected override string? SolvePartOne()
