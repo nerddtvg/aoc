@@ -178,7 +178,7 @@ namespace AdventOfCode.Solutions.Year2026
         {
             var pq = new PriorityQueue<(int[] robots, int lastMove, int distance), int>();
 
-            pq.Enqueue((robotsByGrid[gridIndex].ToArray(), 0, 0), 0);
+            pq.Enqueue((robotsByGrid[gridIndex], 0, 0), 0);
 
             var state = new Dictionary<string, int>() { { robotsByGrid[gridIndex].Select(GetRobotKeyValue).JoinAsString(), 0 } };
 
@@ -209,22 +209,27 @@ namespace AdventOfCode.Solutions.Year2026
                     var anyMoved = false;
                     var maxDistance = 0;
 
-                    int[] newRobots = [.. robots.Select((robot, rIdx) =>
+                    var newRobots = (int[])robots.Clone();
+
+                    for(int rIdx = 0; rIdx< newRobots.Length; rIdx++)
                     {
-                        int newPos = robot + move;
+                        int newPos = newRobots[rIdx] + move;
 
                         // Out of bounds or invalid move
-                        if (newPos < 0 || newPos >= grid.Length || grid[newPos] == '#')
-                            newPos = robot;
-                        else anyMoved = true;
+                        if (grid[newPos] != '#')
+                        {
+                            newRobots[rIdx] = newPos;
+                            anyMoved = true;
+                        } else
+                        {
+                            newPos = newRobots[rIdx];
+                        }
 
                         // Moving the calculations here means iterating once
                         robotKey += GetRobotKeyValue(newPos, rIdx);
                         allSafe &= grid[newPos] == 'S';
                         maxDistance = Math.Max(maxDistance, ManhattanDistance(safety[rIdx], newPos, width));
-
-                        return newPos;
-                    })];
+                    }
 
                     if (!anyMoved) continue;
 
@@ -271,6 +276,7 @@ namespace AdventOfCode.Solutions.Year2026
         protected override string? SolvePartTwo()
         {
             // Time: 00:00:58.3195961
+            // Time with code optimization: 00:00:47.5081844
             return $"{SolvePartTwoLambda()}";
         }
     }
