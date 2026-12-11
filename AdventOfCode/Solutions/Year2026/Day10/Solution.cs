@@ -266,6 +266,7 @@ namespace AdventOfCode.Solutions.Year2026
         {
             // Time: 00:00:58.3195961
             // Time with code optimization: 00:00:47.5081844
+            // More optimizations: 00:00:28.9712801
             return $"{SolvePartTwoLambda()}";
         }
     }
