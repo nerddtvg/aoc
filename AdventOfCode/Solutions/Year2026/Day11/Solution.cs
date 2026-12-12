@@ -45,7 +45,7 @@ namespace AdventOfCode.Solutions.Year2026
         {
             var acc = start;
 
-            foreach(var line in input.SplitByNewline(shouldTrim: true, shouldExcludeEmpty: true))
+            foreach (var line in input.SplitByNewline(shouldTrim: true, shouldExcludeEmpty: true))
             {
                 var split = line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 if (split.Length == 9)
@@ -58,15 +58,10 @@ namespace AdventOfCode.Solutions.Year2026
                 }
 
                 // Find the value between "acc" and an integer
-                var value = long.Parse(split[2][0] == 'a' ? split[4] : split[2]);
+                var value = long.Parse(split[3] == "+" ? split[4] : split[2]);
 
                 if (split[3] == "-")
-                {
-                    if (split[2][0] == 'a')
-                        acc -= value;
-                    else
-                        acc = value - acc;
-                }
+                    acc = value - acc;
                 else
                     acc += value;
             }
@@ -74,62 +69,75 @@ namespace AdventOfCode.Solutions.Year2026
             return acc;
         }
 
-        private static int RunAccBackwards(string input, long end)
+        private static long RunAccBackwards(string input, long end)
         {
-            var accValues = new HashSet<long>(){ end };
+            var accValues = new List<(long low, long high)>(){ (end, end) };
 
             foreach (var line in input.SplitByNewline(shouldTrim: true, shouldExcludeEmpty: true).Reverse())
             {
                 // For each accValues (our target values for this step),
                 // run the commands backwards and make a new list of values
                 // for the next step
-                var newAccValues = new HashSet<long>();
+
+                // After brute force attempts, I had to change this to ranges
+                var newAccValues = new List<(long low, long high)>();
 
                 var split = line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
                 foreach (var acc in accValues)
                 {
+                    var (low, high) = acc;
+                    var value = long.Parse(split[3] == "+" ? split[4] : split[2]);
+                    var (newLow, newHigh) = split[3] == "-" ? (value - high, value - low) : (low - value, high - value);
+
                     if (split.Length == 9)
                     {
+                        var condition = long.Parse(split[8]);
+
                         // For conditionals, we add a condition where it is not true
-                        if (split[7] == "<" && !(acc < long.Parse(split[8])))
-                            newAccValues.Add(acc);
+                        if (split[7] == "<")
+                        {
+                            low = Math.Max(low, condition);
+                            newHigh = Math.Min(newHigh, condition - 1);
+                        }
 
-                        if (split[7] == ">" && !(acc > long.Parse(split[8])))
-                            newAccValues.Add(acc);
+                        if (split[7] == ">")
+                        {
+                            newLow = Math.Max(newLow, condition + 1);
+                            high = Math.Min(high, condition);
+                        }
+
+                        if (low <= high)
+                            // This is a valid new range
+                            newAccValues.Add((low, high));
                     }
 
-                    // Find the value between "acc" and an integer
-                    var value = long.Parse(split[2][0] == 'a' ? split[4] : split[2]);
-                    long desiredValue = 0;
+                    if (newLow <= newHigh)
+                        newAccValues.Add((newLow, newHigh));
+                }
 
-                    if (split[3] == "-")
+                // Find and merge overlapping values
+                newAccValues = [.. newAccValues.OrderBy(itm => itm.low)];
+
+                // Ranges happen here
+                // Because a lot of the steps 
+                for (int i = 0; i < newAccValues.Count - 1; i++)
+                {
+                    // Look at the next value to determine if it needs to be removed
+                    if (newAccValues[i + 1].low <= newAccValues[i].high + 1)
                     {
-                        if (split[2][0] == 'a')
-                            desiredValue = acc + value;
-                        else
-                            desiredValue = value - acc;
+                        newAccValues[i] = (newAccValues[i].low, newAccValues[i + 1].high);
+                        newAccValues.RemoveAt(i + 1);
+
+                        // Stay in this index and repeat
+                        i--;
                     }
-                    else
-                        desiredValue = acc - value;
-
-                    // If this was a conditional, we have to make sure we can meet that condition
-                    if (split.Length == 9)
-                    {
-                        if (split[7] == "<" && !(desiredValue < long.Parse(split[8])))
-                            continue;
-
-                        if (split[7] == ">" && !(desiredValue > long.Parse(split[8])))
-                            continue;
-                    }
-
-                    newAccValues.Add(desiredValue);
                 }
 
                 accValues = newAccValues;
             }
 
-            return accValues.Count;
+            return accValues.Sum(itm => itm.high - itm.low + 1);
         }
 
         protected override string? SolvePartOne()
@@ -140,6 +148,7 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartTwo()
         {
+            // Time: 00:00:00.2903712
             return RunAccBackwards(Input, 2026).ToString();
         }
     }
