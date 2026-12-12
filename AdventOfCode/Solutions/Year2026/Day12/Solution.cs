@@ -106,8 +106,8 @@ namespace AdventOfCode.Solutions.Year2026
             right = wh * (wh / 2 + 1) - 1;
             down = (wh * wh) - (wh / 2) - 1;
 
-            exits = (int[])[up, left, down, right];
-            moves = (int[])[-wh, -1, wh, 1];
+            exits = (int[])[right, down, left, up];
+            moves = (int[])[1, wh, -1, -wh];
             length = wh * wh;
 
             invalid = [];
@@ -196,8 +196,8 @@ namespace AdventOfCode.Solutions.Year2026
                 // Return the mundane version of this
                 var t = mundaneDistance[room].TryGetValue((start, end), out var distance) ? distance : 0;
 
-                if (t > 0)
-                    Console.WriteLine($"Depth: {depth}, Room: {room}, Start: {start}, End: {end}, Distance: {t}");
+                // if (t > 0)
+                //     Console.WriteLine($"Depth: {depth}, Room: {room}, Start: {start}, End: {end}, Distance: {t}");
 
                 return t;
             }
@@ -211,16 +211,19 @@ namespace AdventOfCode.Solutions.Year2026
             static string GetStateKey((char room, int depth, int start, int end) a) => $"({a.room}, {a.depth}, {a.start}, {a.end})";
             int MoveToDoor(int move) => exits[moves.IndexOf(move)];
 
-            Dictionary<string, long> state = [];
+            // Dictionary<string, long> state = [];
             // state.Add(GetStateKey(queue.UnorderedItems.First().Element), 0);
 
-            foreach (var move in moves)
-            {
-                if (start + move < 0 || start + move >= length) continue;
+            // The qSubRoomFromDoor is always the same at the start
+            queue.Enqueue((start, start), 0);
 
-                // The qSubRoomFromDoor is always the same at the start
-                queue.Enqueue((start, start), 0);
-            }
+            // foreach (var move in moves)
+            // {
+            //     if (start + move < 0 || start + move >= length) continue;
+
+            //     // The qSubRoomFromDoor is always the same at the start
+            //     queue.Enqueue((start, start), 0);
+            // }
 
             while (queue.TryDequeue(out var element, out var distance))
             {
@@ -228,7 +231,7 @@ namespace AdventOfCode.Solutions.Year2026
                 // qSubRoomPos => Index of recursive[room] at depth - 1
                 var (qStart, qSubRoomFromDoor) = element;
 
-                // if (state.TryGetValue(GetStateKey(element), out var seenDistance) && seenDistance < distance)
+                // if (state.TryGetValue(GetStateKey((room, depth, start, qStart)), out var seenDistance) && seenDistance <= distance)
                 //     continue;
 
                 // Travel the recursive room tile by tile
@@ -273,7 +276,7 @@ namespace AdventOfCode.Solutions.Year2026
                     // We've hit the end of this level
                     if (qStart == end)
                     {
-                        Console.WriteLine($"Depth: {depth}, Room: {room}, Start: {start}, End: {end}, qStart: {qStart}, Distance: {totalDistance}");
+                        // Console.WriteLine($"Depth: {depth}, Room: {room}, Start: {start}, End: {end}, qStart: {qStart}, Distance: {totalDistance}");
                         return totalDistance - 1;
                     }
 
@@ -294,7 +297,7 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartOne()
         {
-            return CalculateDistance('T', 1, left, right).ToString();
+            return CalculateDistance('T', 2, left, right).ToString();
         }
 
         protected override string? SolvePartTwo()
