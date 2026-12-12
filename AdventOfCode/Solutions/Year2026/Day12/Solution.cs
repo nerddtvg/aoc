@@ -14,6 +14,7 @@ namespace AdventOfCode.Solutions.Year2026
     class Day12 : ASolution
     {
         private int wh = 19;
+        private int length = 19 * 19;
         private int up;
         private int left;
         private int right;
@@ -24,6 +25,10 @@ namespace AdventOfCode.Solutions.Year2026
 
         private Dictionary<char, UndirectedGraph<int, Edge<int>>> mundaneGraph = [];
         private Dictionary<char, Dictionary<(int enter, int exit), int>> mundaneDistance = [];
+        private HashSet<char> invalid = [];
+        private int[] moves = [];
+        private int[] exits = [];
+        private Dictionary<string, long> state = [];
 
         public Day12() : base(12, 2026, "Unfathomable Workshop")
         {
@@ -101,9 +106,12 @@ namespace AdventOfCode.Solutions.Year2026
             right = wh * (wh / 2 + 1) - 1;
             down = (wh * wh) - (wh / 2);
 
-            var exits = (int[])[up, left, right, down];
-            var moves = (int[])[1, -1, wh, -wh];
-            var length = wh * wh;
+            exits = (int[])[up, left, right, down];
+            moves = (int[])[-wh, -1, 1, wh];
+            length = wh * wh;
+
+            invalid = [];
+            state = [];
 
             var split = input.SplitByBlankLine(shouldTrim: true);
 
@@ -162,12 +170,90 @@ namespace AdventOfCode.Solutions.Year2026
                             mundaneDistance[room][(combo[1], combo[0])] = l;
                         }
                     });
+
+                // We may have a room that doesn't connect anywhere
+                if (mundaneDistance[room].All(kvp => kvp.Value == 0))
+                {
+                    mundaneDistance.Remove(room);
+                    mundaneGraph.Remove(room);
+                    mundane.Remove(room);
+                    recursive.Remove(room);
+                    invalid.Add(room);
+                }
             }
+
+            // Replace invalids
+            recursive.ToArray().ForEach(kvp =>
+            {
+                invalid.ForEach(i => recursive[kvp.Key] = recursive[kvp.Key].Replace(i, '_'));
+            });
+        }
+
+        private long CalculateDistance(char room, int depth, int start, int end)
+        {
+            if (depth == 0)
+            {
+                // Return the mundane version of this
+                return mundaneDistance[room].TryGetValue((start, end), out var distance) ? distance : 0;
+            }
+
+            // Special cases with the input
+            // We happen to know we _have to_ enter on the left side, in the middle
+            // and exit on the right side, in the middle
+
+            var queue = new PriorityQueue<(char room, int depth, int start, int end), long>();
+            queue.Enqueue((room, depth, start, end), 0);
+
+            static string GetStateKey((char room, int depth, int start, int end) a) => $"({a.room}, {a.depth}, {a.start}, {a.end})";
+            int MoveToDoor(int move) => exits[moves.IndexOf(move)];
+
+            state.Add(GetStateKey(queue.UnorderedItems.First().Element), 0);
+
+            while (queue.TryDequeue(out var element, out var distance))
+            {
+                (room, depth, start, end) = element;
+
+                // Travel the recursive room tile by tile
+                // When we hit another room, queue the next one
+                foreach(var move in moves)
+                {
+                    // Take boxes:
+                    // 92tt9
+                    // 2929t
+                    // TTt2T
+                    // ttt29
+                    // 99t9t
+                    // Going from left => T => T
+                    // Is start == left, end == right
+                    // But down one level
+                    // And if the distance is zero, there was no path
+                    var nextDoor = MoveToDoor(move);
+                    var nextDistance = CalculateDistance(recursive[room][start], depth - 1, start, nextDoor);
+
+                    if (nextDistance == 0) continue;
+
+                    var totalDistance = distance + nextDistance;
+
+                    if (nextDoor == end)
+                    {
+                        return totalDistance;
+                    }
+
+                    var key = GetStateKey(element with { end = MoveToDoor(move) });
+
+                    if (state.TryGetValue(key, out var seenDistance) && seenDistance <= totalDistance)
+                        continue;
+
+                    state[key] = totalDistance;
+                }
+            }
+
+            return 0;
         }
 
         protected override string? SolvePartOne()
         {
-            return string.Empty;
+            return CalculateDistance('T', 1, left, right).ToString();
         }
 
         protected override string? SolvePartTwo()
