@@ -192,6 +192,8 @@ namespace AdventOfCode.Solutions.Year2026
                 var (robots, lastMove, distance) = element;
 
                 // If we have seen this new state before with the same or shorter distance, skip
+                // We can't only do "visited" or "seen" because we are using an actual weight
+                // and not only the distance. This means we may have to traverse the same positions twice
                 if (state.TryGetValue(GetRobotKey(robots), out var seenDistance) && seenDistance < distance)
                     continue;
 
@@ -200,33 +202,35 @@ namespace AdventOfCode.Solutions.Year2026
 
                 foreach (var move in gridMoves[gridIndex])
                 {
+                    // No backtracking
+                    if (move + lastMove == 0) continue;
+
                     // Update each robot
                     var robotKey = string.Empty;
                     var allSafe = true;
                     var anyMoved = false;
                     var maxDistance = 0;
 
-                    var newRobots = (int[])robots.Clone();
+                    var newRobots = new int[robots.Length];
 
                     for (int rIdx = 0; rIdx < newRobots.Length; rIdx++)
                     {
-                        int newPos = newRobots[rIdx] + move;
+                        newRobots[rIdx] = robots[rIdx] + move;
 
                         // Out of bounds or invalid move
-                        if (grid[newPos] != '#')
+                        if (grid[newRobots[rIdx]] != '#')
                         {
-                            newRobots[rIdx] = newPos;
                             anyMoved = true;
                         }
                         else
                         {
-                            newPos = newRobots[rIdx];
+                            newRobots[rIdx] = robots[rIdx];
                         }
 
                         // Moving the calculations here means iterating once
-                        robotKey += GetRobotKeyValue(newPos, rIdx);
-                        allSafe &= grid[newPos] == 'S';
-                        maxDistance = Math.Max(maxDistance, ManhattanDistance(safety[rIdx], newPos, width));
+                        robotKey += GetRobotKeyValue(newRobots[rIdx], rIdx);
+                        allSafe &= grid[newRobots[rIdx]] == 'S';
+                        maxDistance = Math.Max(maxDistance, ManhattanDistance(safety[rIdx], newRobots[rIdx], width));
                     }
 
                     if (!anyMoved) continue;
@@ -236,7 +240,6 @@ namespace AdventOfCode.Solutions.Year2026
                     {
                         // Final optimizations: Realized my bug where I was using A* (BFS+weights) as DFS + weights when it should
                         // have returned the first result as BFS gives the shortest path length first.
-                        Console.WriteLine($"Found: {distance}");
                         return distance;
                     }
 
@@ -259,6 +262,7 @@ namespace AdventOfCode.Solutions.Year2026
             LoadGrids(Input);
 
             // Time: 00:00:00.0073411
+            // Some optimizations: 00:00:00.0034130
             return $"{SolvePartOneLambda()}";
         }
 
@@ -267,6 +271,7 @@ namespace AdventOfCode.Solutions.Year2026
             // Time: 00:00:58.3195961
             // Time with code optimization: 00:00:47.5081844
             // More optimizations: 00:00:28.9712801
+            // Last optimizations: 00:00:12.2460249
             return $"{SolvePartTwoLambda()}";
         }
     }
