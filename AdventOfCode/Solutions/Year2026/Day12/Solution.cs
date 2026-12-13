@@ -24,11 +24,11 @@ namespace AdventOfCode.Solutions.Year2026
         private Dictionary<char, string> mundane = [];
 
         private Dictionary<char, UndirectedGraph<int, Edge<int>>> mundaneGraph = [];
-        private Dictionary<char, Dictionary<(int enter, int exit), int>> mundaneDistance = [];
+        private Dictionary<char, Dictionary<(int enter, int exit), ulong>> mundaneDistance = [];
         private HashSet<char> invalid = [];
         private int[] moves = [];
         private int[] exits = [];
-        private Dictionary<(int depth, char room, int start, int end), long> seen = [];
+        private Dictionary<(int depth, char room, int start, int end), ulong> seen = [];
 
         public Day12() : base(12, 2026, "Unfathomable Workshop")
         {
@@ -165,7 +165,7 @@ namespace AdventOfCode.Solutions.Year2026
                         var shortest = mundaneGraph[room].ShortestPathsDijkstra(e => 1, combo[0]);
                         if (shortest(combo[1], out var path))
                         {
-                            var l = path.Count();
+                            var l = (ulong)path.Count();
                             mundaneDistance[room][(combo[0], combo[1])] = l;
                             mundaneDistance[room][(combo[1], combo[0])] = l;
                         }
@@ -189,12 +189,12 @@ namespace AdventOfCode.Solutions.Year2026
             // });
         }
 
-        private long CalculateDistance(char room, int roomDepth, int roomStart, int roomEnd)
+        private ulong CalculateDistance(char room, int roomDepth, int roomEnter, int roomExit)
         {
             if (roomDepth == 0)
             {
                 // Return the mundane version of this
-                var t = mundaneDistance[room].TryGetValue((roomStart, roomEnd), out var distance) ? distance : 0;
+                var t = mundaneDistance[room].TryGetValue((roomEnter, roomExit), out var distance) ? distance : 0;
 
                 // if (t > 0)
                 //     Console.WriteLine($"Depth: {depth}, Room: {room}, Start: {start}, End: {end}, Distance: {t}");
@@ -203,7 +203,7 @@ namespace AdventOfCode.Solutions.Year2026
             }
 
             // If we have this from before
-            if (seen.TryGetValue((roomDepth, room, roomStart, roomEnd), out var seenBeforeDistance))
+            if (seen.TryGetValue((roomDepth, room, roomEnter, roomExit), out var seenBeforeDistance))
             {
                 return seenBeforeDistance;
             }
@@ -212,16 +212,16 @@ namespace AdventOfCode.Solutions.Year2026
             // We happen to know we _have to_ enter on the left side, in the middle
             // and exit on the right side, in the middle
 
-            var queue = new PriorityQueue<(int start, int qSubRoomFromDoor), long>();
+            var queue = new PriorityQueue<(int start, int qSubRoomFromDoor), ulong>();
 
             static string GetStateKey((char room, int depth, int start, int end) a) => $"({a.room}, {a.depth}, {a.start}, {a.end})";
             int MoveToDoor(int move) => exits[moves.IndexOf(move)];
 
-            Dictionary<string, long> state = [];
+            HashSet<string> state = [];
             // state.Add(GetStateKey(queue.UnorderedItems.First().Element), 0);
 
             // The qSubRoomFromDoor is always the same at the start
-            queue.Enqueue((roomStart, roomStart), 0);
+            queue.Enqueue((roomEnter, roomEnter), 0);
 
             // foreach (var move in moves)
             // {
@@ -235,10 +235,24 @@ namespace AdventOfCode.Solutions.Year2026
             {
                 // qStart => Index of recursive[room] we are in at depth
                 // qSubRoomPos => Index of recursive[room] at depth - 1
-                var (subRoomStartIdx, subRoomFromDoor) = element;
+                var (queueRoomEnter, subRoomEnter) = element;
 
-                if (distance > 0 && state.TryGetValue(GetStateKey((room, roomDepth, roomStart, subRoomStartIdx)), out var seenDistance) && seenDistance < distance)
-                    continue;
+                // The room we are moving into
+                var subRoom = recursive[room][queueRoomEnter];
+
+                // We've hit the end of this level if we started at roomEnd and completed it by walking through
+                // if (queueRoomEnter == roomExit)
+                // {
+                //     // Console.WriteLine($"Depth: {depth}, Room: {room}, Start: {start}, End: {end}, qStart: {qStart}, Distance: {totalDistance}");
+                //     var nextDistance = CalculateDistance(subRoom, roomDepth - 1, subRoomEnter, roomExit);
+                //     if (nextDistance == 0) continue;
+
+                //     seen[(roomDepth, room, roomEnter, roomExit)] = nextDistance + distance;
+                //     return nextDistance + distance;
+                // }
+
+                // if (distance > 0 && state.TryGetValue(GetStateKey((room, roomDepth, roomStart, subRoomStartIdx)), out var seenDistance) && seenDistance < distance)
+                //     continue;
 
                 // Travel the recursive room tile by tile
                 // When we hit another room, queue the next one
@@ -262,32 +276,34 @@ namespace AdventOfCode.Solutions.Year2026
                 {
                     // Make sure we're in the grid
                     // This is the next character we are moving to at depth in room
-                    var nextSubRoomStartIdx = subRoomStartIdx + move;
-                    if (nextSubRoomStartIdx < 0 || nextSubRoomStartIdx >= length) continue;
+                    var nextQueueRoomEnter = queueRoomEnter + move;
+                    if (nextQueueRoomEnter < 0 || nextQueueRoomEnter >= length) continue;
 
-                    // The room we are moving into
-                    var subRoom = recursive[room][subRoomStartIdx];
+                    // State is in the context of this depth, so track from the depth's start to furthest position
+                    // var key = GetStateKey((room, roomDepth, roomEnter, nextQueueRoomEnter));
+                    // if (state.Contains(key)) continue;
+                    // state.Add(key);
 
                     // The doors inside the room we need to move from and to
                     // If we are going to the right door, then the door is equal to "right"
                     // subRoomFromDoor and subRoomToDoor are the indices for depth-1 within
                     // recursive[subRoom][subRoomFromDoor]
-                    var subRoomToDoor = MoveToDoor(move);
+                    var subRoomExit = MoveToDoor(move);
 
                     // nextSubRoomFromDoor is our next starting point at depth-1
                     // within recursive[subRoom][subRoomFromDoor]
-                    var nextSubRoomFromDoor = exits[(exits.IndexOf(subRoomToDoor) + 2) % 4];
+                    var nextSubRoomEnter = exits[(exits.IndexOf(subRoomExit) + 2) % 4];
 
                     // Going backwards
-                    if (subRoomToDoor == subRoomFromDoor) continue;
+                    if (subRoomExit == subRoomEnter) continue;
 
                     // If we have this from before
-                    if (seen.TryGetValue((roomDepth - 1, subRoom, subRoomFromDoor, subRoomToDoor), out seenBeforeDistance))
-                    {
-                        return seenBeforeDistance;
-                    }
+                    // if (seen.TryGetValue((roomDepth - 1, subRoom, subRoomFromDoor, subRoomToDoor), out seenBeforeDistance))
+                    // {
+                    //     return seenBeforeDistance;
+                    // }
 
-                    var nextDistance = CalculateDistance(subRoom, roomDepth - 1, subRoomFromDoor, subRoomToDoor);
+                    var nextDistance = CalculateDistance(subRoom, roomDepth - 1, subRoomEnter, subRoomExit);
 
                     // No solution
                     if (nextDistance == 0)
@@ -299,22 +315,14 @@ namespace AdventOfCode.Solutions.Year2026
                     var totalDistance = distance + nextDistance + 1; // Add 1 because of the step into the next room
 
                     // We've hit the end of this level if we started at roomEnd and completed it by walking through
-                    if (subRoomStartIdx == roomEnd)
+                    if (queueRoomEnter == roomExit)
                     {
                         // Console.WriteLine($"Depth: {depth}, Room: {room}, Start: {start}, End: {end}, qStart: {qStart}, Distance: {totalDistance}");
-                        seen[(roomDepth - 1, subRoom, subRoomFromDoor, subRoomToDoor)] = totalDistance - 1;
+                        seen[(roomDepth, room, roomEnter, roomExit)] = totalDistance - 1;
                         return totalDistance - 1;
                     }
 
-                    // State is in the context of this depth, so track from the depth's start to furthest position
-                    var key = GetStateKey((room, roomDepth, roomStart, nextSubRoomStartIdx));
-
-                    if (state.TryGetValue(key, out seenDistance) && seenDistance < totalDistance)
-                        continue;
-
-                    state[key] = totalDistance;
-
-                    queue.Enqueue((nextSubRoomStartIdx, nextSubRoomFromDoor), totalDistance);
+                    queue.Enqueue((nextQueueRoomEnter, nextSubRoomEnter), totalDistance);
                 }
             }
 
@@ -323,7 +331,9 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartOne()
         {
+            // return $"{CalculateDistance('T', 0, left, right)}";
             // return $"{CalculateDistance('T', 1, left, right)}";
+            // Console.WriteLine($"{CalculateDistance('T', 0, left, right)}");
             // Console.WriteLine($"{CalculateDistance('T', 1, left, right)}");
             // Console.WriteLine($"{CalculateDistance('T', 2, left, right)}");
             // Console.WriteLine($"{CalculateDistance('T', 1, left, right)}");
