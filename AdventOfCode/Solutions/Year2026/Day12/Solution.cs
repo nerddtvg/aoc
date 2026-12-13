@@ -14,21 +14,35 @@ namespace AdventOfCode.Solutions.Year2026
 
     class Day12 : ASolution
     {
-        private int wh = 19;
-        private int length = 19 * 19;
-        private int up;
-        private int left;
-        private int right;
-        private int down;
+        private int length;
 
-        private Dictionary<char, string> recursive = [];
-        private Dictionary<char, string> mundane = [];
+        /// <summary>
+        /// A recursive grid collapsed into a single line
+        /// </summary>
+        private readonly Dictionary<char, string> recursive = [];
 
-        private Dictionary<char, UndirectedGraph<int, Edge<int>>> mundaneGraph = [];
-        private Dictionary<char, Dictionary<(int enter, int exit), ulong>> mundaneDistance = [];
-        private HashSet<char> invalid = [];
+        /// <summary>
+        /// A mundane grid collapsed into a single line
+        /// </summary>
+        private readonly Dictionary<char, string> mundane = [];
+
+        /// <summary>
+        /// Dictionary tracking the known distances between doors in the "mundane" rooms
+        /// </summary>
+        /// <param name="enter">The character index of the enter door</param>
+        /// <param name="exit">The character index of the exit door</param>
+        /// <returns>Distance in ulong, 0 is an impossible path [default]</returns>
+        private readonly Dictionary<char, Dictionary<(int enter, int exit), ulong>> mundaneDistance = [];
+
+        /// <summary>
+        /// The character index delta (1, -1, -wh, wh) that corresponds to moving right, left, up, and down
+        /// </summary>
         private int[] moves = [];
-        private int[] exits = [];
+
+        /// <summary>
+        /// The character index of room[roomIdx] that corresponds to a door
+        /// </summary>
+        private int[] doors = [];
         private Dictionary<(char room, int depth, int start, int end), ulong> seen = [];
 
         public Day12() : base(12, 2026, "Unfathomable Workshop")
@@ -95,17 +109,28 @@ namespace AdventOfCode.Solutions.Year2026
                 """;
 
             LoadGrids(testInput);
-            var testActual = CalculateDistance('T', 9, left, right);
+            var testActual = CalculateDistance('T', 9, MoveToDoor(-1), MoveToDoor(1));
             ulong testExpected = 19472200;
 
             Debug.Assert(testExpected == testActual, $"Expected: {testExpected}, Actual: {testActual}");
         }
 
+        private int MoveToDoor(int move) => doors[moves.IndexOf(move)];
+        private int MoveToDoorBackside(int move) => doors[(moves.IndexOf(move) + 2) % 4];
+        private int DoorToMove(int door) => moves[doors.IndexOf(door)];
+
         private void LoadGrids(string input)
         {
             int wh = 0;
 
-            invalid = [];
+            int up, down, left, right;
+            up = down = left = right = 0;
+
+            recursive.Clear();
+            mundane.Clear();
+
+            var mundaneGraph = new Dictionary<char, UndirectedGraph<int, Edge<int>>>();
+
             seen = [];
 
             var split = input.SplitByBlankLine(shouldTrim: true);
@@ -127,7 +152,7 @@ namespace AdventOfCode.Solutions.Year2026
                     right = wh * (wh / 2 + 1) - 1;
                     down = (wh * wh) - (wh / 2) - 1;
 
-                    exits = [right, down, left, up];
+                    doors = [right, down, left, up];
                     moves = [1, wh, -1, -wh];
                     length = recursive[room].Length;
                 }
@@ -170,7 +195,7 @@ namespace AdventOfCode.Solutions.Year2026
                 });
 
                 // For each combination, find the distances between entrances and exits
-                exits.GetAllCombos()
+                doors.GetAllCombos()
                     .ForEach(combo =>
                     {
                         var shortest = mundaneGraph[room].ShortestPathsDijkstra(e => 1, combo[0]);
@@ -214,10 +239,6 @@ namespace AdventOfCode.Solutions.Year2026
 
             // Previous attempts at this combined weighted BFS/A* with DFS and it caused
             // lots of confusion with distance tracking. This is only A* now.
-
-            int MoveToDoor(int move) => exits[moves.IndexOf(move)];
-            int MoveToDoorBackside(int move) => exits[(moves.IndexOf(move) + 2) % 4];
-            int DoorToMove(int door) => moves[exits.IndexOf(door)];
 
             /// <summary>
             /// The working A* queue. The priority is the distance.
@@ -291,9 +312,15 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartOne()
         {
+            // Input secrets:
+            // The input is special in that we don't need to check all inputs/outputs
+            // for the left and right sides. The input is setup so that we only need
+            // to check the dead center of each side. This includes up/down for
+            // transiting between rooms.
+
             // Time: 00:00:00.7002546
             LoadGrids(Input);
-            return CalculateDistance('T', 9, left, right).ToString();
+            return CalculateDistance('T', 9, MoveToDoor(-1), MoveToDoor(1)).ToString();
         }
 
         protected override string? SolvePartTwo()
