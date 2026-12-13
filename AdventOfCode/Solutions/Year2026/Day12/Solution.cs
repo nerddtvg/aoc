@@ -28,7 +28,7 @@ namespace AdventOfCode.Solutions.Year2026
         private HashSet<char> invalid = [];
         private int[] moves = [];
         private int[] exits = [];
-        private Dictionary<(int depth, char room, int start, int end), ulong> seen = [];
+        private Dictionary<(char room, int depth, int start, int end), ulong> seen = [];
 
         public Day12() : base(12, 2026, "Unfathomable Workshop")
         {
@@ -170,23 +170,7 @@ namespace AdventOfCode.Solutions.Year2026
                             mundaneDistance[room][(combo[1], combo[0])] = l;
                         }
                     });
-
-                // We may have a room that doesn't connect anywhere
-                // if (mundaneDistance[room].All(kvp => kvp.Value == 0))
-                // {
-                //     mundaneDistance.Remove(room);
-                //     mundaneGraph.Remove(room);
-                //     mundane.Remove(room);
-                //     recursive.Remove(room);
-                //     invalid.Add(room);
-                // }
             }
-
-            // Replace invalids
-            // recursive.ToArray().ForEach(kvp =>
-            // {
-            //     invalid.ForEach(i => recursive[kvp.Key] = recursive[kvp.Key].Replace(i, '_'));
-            // });
         }
 
         private ulong CalculateDistance(char room, int roomDepth, int roomEnter, int roomExit)
@@ -202,141 +186,110 @@ namespace AdventOfCode.Solutions.Year2026
                 return t;
             }
 
-            // If we have this from before
-            if (seen.TryGetValue((roomDepth, room, roomEnter, roomExit), out var seenBeforeDistance))
+            // If we have seen this before
+            if (seen.TryGetValue((room, roomDepth, roomEnter, roomExit), out var seenBeforeDistance))
             {
                 return seenBeforeDistance;
             }
 
-            // Special cases with the input
-            // We happen to know we _have to_ enter on the left side, in the middle
-            // and exit on the right side, in the middle
+            // For each room at a depth, we enter from roomEnter and exit at roomExit
+            // We traverse the room character by character by (move) and attempt to
+            // make it to roomExit.
 
-            var queue = new PriorityQueue<(int start, int qSubRoomFromDoor), ulong>();
+            // When we move character to character, we add 1 to the distance to step
+            // into the next room.
+
+            // If we are in the "roomExit" character, we also need to exit in the
+            // same direction to finish a level.
+
+            // If a distance is zero, there was no solution.
+
+            // Previous attempts at this combined weighted BFS/A* with DFS and it caused
+            // lots of confusion with distance tracking. This is only A* now.
 
             static string GetStateKey((char room, int depth, int start, int end) a) => $"({a.room}, {a.depth}, {a.start}, {a.end})";
             int MoveToDoor(int move) => exits[moves.IndexOf(move)];
+            int MoveToDoorBackside(int move) => exits[(moves.IndexOf(move) + 2) % 4];
+            int DoorToMove(int door) => moves[exits.IndexOf(door)];
 
-            HashSet<string> state = [];
-            // state.Add(GetStateKey(queue.UnorderedItems.First().Element), 0);
+            /// <summary>
+            /// The working A* queue. The priority is the distance.
+            /// </summary>
+            /// <param name="currentIndex">The current index of room</param>
+            /// <param name="roomEnter">The current index of room at depth-1</param>
+            /// <typeparam name="ulong">Current distance</typeparam>
+            var queue = new PriorityQueue<(int currentIndex, int subRoomEnter), ulong>();
 
-            // The qSubRoomFromDoor is always the same at the start
+            // To start, we queue up the moves!
             queue.Enqueue((roomEnter, roomEnter), 0);
-
-            // foreach (var move in moves)
+            // moves.ForEach(move =>
             // {
-            //     if (start + move < 0 || start + move >= length) continue;
+            //     var otherDoor = MoveToDoor(move);
 
-            //     // The qSubRoomFromDoor is always the same at the start
-            //     queue.Enqueue((start, start), 0);
-            // }
+            //     // Skip if we aren't going anywhere
+            //     if (otherDoor != roomEnter)
+            //         queue.Enqueue((roomEnter, roomEnter), 0);
+            // });
 
-            while (queue.TryDequeue(out var element, out var distance))
+            while(queue.TryDequeue(out var element, out var currentDistance))
             {
-                // qStart => Index of recursive[room] we are in at depth
-                // qSubRoomPos => Index of recursive[room] at depth - 1
-                var (queueRoomEnter, subRoomEnter) = element;
+                var (currentIndex, currentSubRoomEnter) = element;
 
-                // The room we are moving into
-                var subRoom = recursive[room][queueRoomEnter];
+                ulong found = 0;
 
-                // We've hit the end of this level if we started at roomEnd and completed it by walking through
-                // if (queueRoomEnter == roomExit)
-                // {
-                //     // Console.WriteLine($"Depth: {depth}, Room: {room}, Start: {start}, End: {end}, qStart: {qStart}, Distance: {totalDistance}");
-                //     var nextDistance = CalculateDistance(subRoom, roomDepth - 1, subRoomEnter, roomExit);
-                //     if (nextDistance == 0) continue;
-
-                //     seen[(roomDepth, room, roomEnter, roomExit)] = nextDistance + distance;
-                //     return nextDistance + distance;
-                // }
-
-                // if (distance > 0 && state.TryGetValue(GetStateKey((room, roomDepth, roomStart, subRoomStartIdx)), out var seenDistance) && seenDistance < distance)
-                //     continue;
-
-                // Travel the recursive room tile by tile
-                // When we hit another room, queue the next one
-
-                // Take recursive[room]:
-                // 92tt9
-                // 2929t
-                // TTt2T
-                // ttt29
-                // 99t9t
-
-                // Going from left => T => T
-                // Is start == left, end == right
-
-                // Going from left => T => 2
-                // Is start == left, end == up
-
-                // But down one level
-                // And if the distance is zero, there was no path
-                foreach (var move in moves)
-                {
-                    // Make sure we're in the grid
-                    // This is the next character we are moving to at depth in room
-                    var nextQueueRoomEnter = queueRoomEnter + move;
-                    if (nextQueueRoomEnter < 0 || nextQueueRoomEnter >= length) continue;
-
-                    // State is in the context of this depth, so track from the depth's start to furthest position
-                    // var key = GetStateKey((room, roomDepth, roomEnter, nextQueueRoomEnter));
-                    // if (state.Contains(key)) continue;
-                    // state.Add(key);
-
-                    // The doors inside the room we need to move from and to
-                    // If we are going to the right door, then the door is equal to "right"
-                    // subRoomFromDoor and subRoomToDoor are the indices for depth-1 within
-                    // recursive[subRoom][subRoomFromDoor]
-                    var subRoomExit = MoveToDoor(move);
-
-                    // nextSubRoomFromDoor is our next starting point at depth-1
-                    // within recursive[subRoom][subRoomFromDoor]
-                    var nextSubRoomEnter = exits[(exits.IndexOf(subRoomExit) + 2) % 4];
-
-                    // Going backwards
-                    if (subRoomExit == subRoomEnter) continue;
-
-                    // If we have this from before
-                    // if (seen.TryGetValue((roomDepth - 1, subRoom, subRoomFromDoor, subRoomToDoor), out seenBeforeDistance))
-                    // {
-                    //     return seenBeforeDistance;
-                    // }
-
-                    var nextDistance = CalculateDistance(subRoom, roomDepth - 1, subRoomEnter, subRoomExit);
-
-                    // No solution
-                    if (nextDistance == 0)
-                        continue;
-
-                    // if (roomDepth == 1)
-                    //     Console.WriteLine($"Depth: {roomDepth}, Room: {room}, Start: {roomStart} [{recursive[room][roomStart]}], End: {roomEnd} [{recursive[room][roomEnd]}], Recursive Room: {subRoom}, qSubRoomFromDoor: {subRoomFromDoor} [{recursive[subRoom][subRoomFromDoor]}], nextDoor: {subRoomToDoor} [{recursive[subRoom][subRoomToDoor]}], Distance: {nextDistance}");
-
-                    var totalDistance = distance + nextDistance + 1; // Add 1 because of the step into the next room
-
-                    // We've hit the end of this level if we started at roomEnd and completed it by walking through
-                    if (queueRoomEnter == roomExit)
+                // Loop through possible moves and return the value
+                // If we are in the final step, we have to go out the roomExit direction
+                (currentIndex == roomExit ? [DoorToMove(roomExit)] : moves)
+                    .TakeWhile(i => found == 0)
+                    .ForEach(move =>
                     {
-                        // Console.WriteLine($"Depth: {depth}, Room: {room}, Start: {start}, End: {end}, qStart: {qStart}, Distance: {totalDistance}");
-                        seen[(roomDepth, room, roomEnter, roomExit)] = totalDistance - 1;
-                        return totalDistance - 1;
-                    }
+                        // Get our next room to try
+                        var newIndex = currentIndex + move;
 
-                    queue.Enqueue((nextQueueRoomEnter, nextSubRoomEnter), totalDistance);
+                        // If this is an invalid move, skip
+                        // This WILL be invalid for some roomExits so we skip over that
+                        if (currentIndex != roomExit && (newIndex < 0 || newIndex >= length)) return;
+
+                        var currentSubRoomExit = MoveToDoor(move);
+
+                        // No backtracking
+                        if (currentSubRoomExit == currentSubRoomEnter) return;
+
+                        var nextDistance = CalculateDistance(recursive[room][currentIndex], roomDepth - 1, currentSubRoomEnter, currentSubRoomExit);
+
+                        // If we have no result, we have no path
+                        if (nextDistance == 0) return;
+
+                        var totalDistance = currentDistance + nextDistance + 1;
+
+                        // Did we find the end?
+                        if (currentIndex == roomExit)
+                        {
+                            found = totalDistance - 1;
+                            return;
+                        }
+
+                        // Otherwise we move up a character and try again
+                        // currentSubRoomExit is the door at the far side of the room
+                        // and our next step is to start on the backside of that door
+                        queue.Enqueue((newIndex, MoveToDoorBackside(move)), totalDistance);
+                    });
+
+                if (found > 0)
+                {
+                    seen.Add((room, roomDepth, roomEnter, roomExit), found);
+                    return found;
                 }
             }
+
+            // No solution, save it
+            seen.Add((room, roomDepth, roomEnter, roomExit), 0);
 
             return 0;
         }
 
         protected override string? SolvePartOne()
         {
-            // return $"{CalculateDistance('T', 0, left, right)}";
-            // return $"{CalculateDistance('T', 1, left, right)}";
-            // Console.WriteLine($"{CalculateDistance('T', 0, left, right)}");
-            // Console.WriteLine($"{CalculateDistance('T', 1, left, right)}");
-            // Console.WriteLine($"{CalculateDistance('T', 2, left, right)}");
-            // Console.WriteLine($"{CalculateDistance('T', 1, left, right)}");
             return CalculateDistance('T', 9, left, right).ToString();
         }
 
