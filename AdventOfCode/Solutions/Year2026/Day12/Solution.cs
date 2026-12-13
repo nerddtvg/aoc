@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Linq;
 using QuikGraph;
 using QuikGraph.Algorithms;
+using System.Diagnostics;
 
 
 namespace AdventOfCode.Solutions.Year2026
@@ -93,22 +94,16 @@ namespace AdventOfCode.Solutions.Year2026
                 ##.##
                 """;
 
-            LoadGrids(testInput, 5);
+            LoadGrids(testInput);
+            var testActual = CalculateDistance('T', 9, left, right);
+            ulong testExpected = 19472200;
+
+            Debug.Assert(testExpected == testActual, $"Expected: {testExpected}, Actual: {testActual}");
         }
 
-        private void LoadGrids(string input, int wh = 19)
+        private void LoadGrids(string input)
         {
-            this.wh = wh;
-
-            // Save entry and exit points
-            up = wh / 2;
-            left = wh * (wh / 2);
-            right = wh * (wh / 2 + 1) - 1;
-            down = (wh * wh) - (wh / 2) - 1;
-
-            exits = (int[])[right, down, left, up];
-            moves = (int[])[1, wh, -1, -wh];
-            length = wh * wh;
+            int wh = 0;
 
             invalid = [];
             seen = [];
@@ -120,6 +115,22 @@ namespace AdventOfCode.Solutions.Year2026
                 var room = split[i][0].Split('"')[1][0];
                 recursive[room] = split[i + 1].JoinAsString();
                 mundane[room] = split[i + 2].JoinAsString();
+
+                // Set helper values
+                if (wh == 0)
+                {
+                    wh = (int)Math.Sqrt(recursive[room].Length);
+
+                    // Save entry and exit points
+                    up = wh / 2;
+                    left = wh * (wh / 2);
+                    right = wh * (wh / 2 + 1) - 1;
+                    down = (wh * wh) - (wh / 2) - 1;
+
+                    exits = [right, down, left, up];
+                    moves = [1, wh, -1, -wh];
+                    length = recursive[room].Length;
+                }
 
                 mundaneGraph[room] = new();
 
@@ -180,9 +191,6 @@ namespace AdventOfCode.Solutions.Year2026
                 // Return the mundane version of this
                 var t = mundaneDistance[room].TryGetValue((roomEnter, roomExit), out var distance) ? distance : 0;
 
-                // if (t > 0)
-                //     Console.WriteLine($"Depth: {depth}, Room: {room}, Start: {start}, End: {end}, Distance: {t}");
-
                 return t;
             }
 
@@ -207,7 +215,6 @@ namespace AdventOfCode.Solutions.Year2026
             // Previous attempts at this combined weighted BFS/A* with DFS and it caused
             // lots of confusion with distance tracking. This is only A* now.
 
-            static string GetStateKey((char room, int depth, int start, int end) a) => $"({a.room}, {a.depth}, {a.start}, {a.end})";
             int MoveToDoor(int move) => exits[moves.IndexOf(move)];
             int MoveToDoorBackside(int move) => exits[(moves.IndexOf(move) + 2) % 4];
             int DoorToMove(int door) => moves[exits.IndexOf(door)];
@@ -222,14 +229,6 @@ namespace AdventOfCode.Solutions.Year2026
 
             // To start, we queue up the moves!
             queue.Enqueue((roomEnter, roomEnter), 0);
-            // moves.ForEach(move =>
-            // {
-            //     var otherDoor = MoveToDoor(move);
-
-            //     // Skip if we aren't going anywhere
-            //     if (otherDoor != roomEnter)
-            //         queue.Enqueue((roomEnter, roomEnter), 0);
-            // });
 
             while(queue.TryDequeue(out var element, out var currentDistance))
             {
@@ -240,6 +239,7 @@ namespace AdventOfCode.Solutions.Year2026
                 // Loop through possible moves and return the value
                 // If we are in the final step, we have to go out the roomExit direction
                 (currentIndex == roomExit ? [DoorToMove(roomExit)] : moves)
+                    // Cheap way to break out of Linq ForEach
                     .TakeWhile(i => found == 0)
                     .ForEach(move =>
                     {
@@ -260,19 +260,20 @@ namespace AdventOfCode.Solutions.Year2026
                         // If we have no result, we have no path
                         if (nextDistance == 0) return;
 
-                        var totalDistance = currentDistance + nextDistance + 1;
+                        var totalDistance = currentDistance + nextDistance;
 
                         // Did we find the end?
                         if (currentIndex == roomExit)
                         {
-                            found = totalDistance - 1;
+                            found = totalDistance;
                             return;
                         }
 
                         // Otherwise we move up a character and try again
                         // currentSubRoomExit is the door at the far side of the room
                         // and our next step is to start on the backside of that door
-                        queue.Enqueue((newIndex, MoveToDoorBackside(move)), totalDistance);
+                        // Add 1 for that next step into the next room
+                        queue.Enqueue((newIndex, MoveToDoorBackside(move)), totalDistance + 1);
                     });
 
                 if (found > 0)
@@ -290,12 +291,14 @@ namespace AdventOfCode.Solutions.Year2026
 
         protected override string? SolvePartOne()
         {
+            // Time: 00:00:00.7002546
+            LoadGrids(Input);
             return CalculateDistance('T', 9, left, right).ToString();
         }
 
         protected override string? SolvePartTwo()
         {
-            return string.Empty;
+            return "Finished";
         }
     }
 }
